@@ -1,35 +1,48 @@
+use ahash::AHashMap;
+
 use crate::{
-	core::glyph::VxFont, painter::tessellate::VxTessellator, types::{
-		color::VxColor, geometry::VxRect, render_commands::{
+	core::glyph::VxFont,
+	painter::tessellate::VxTessellator,
+	types::{
+		color::VxColor,
+		gen_vector::VxGenIndexWrapper,
+		geometry::VxRect,
+		render_commands::{
 			VxDrawTextData,
-			VxRenderMode,
-			VxVertexContainer
-		}, style::VxSdfStyle, texture::VxTexture, transform::{
+			VxRenderModuleId,
+			VxShapeRenderBuffer, 
+		},
+		style::VxSdfStyle,
+		texture::VxTexture,
+		transform::{
 			VxMatrix3x3,
 			VxTransform
-		}, vertex::{
-			VxAbstractVertex, VxSdfVertex, VxTextureVertex, VxVertex
-		}
-	}
+		},
+		vertex::VxAbstractVertex 
+	},
+	utils::VxTakeKeepingCapacityExt
 };
 
 pub struct VxPainter {
 	transform_stack: Vec<VxMatrix3x3>,
-	pub(crate) vertices: Vec<VxVertexContainer<VxVertex>>,
-	pub(crate) sdf_verts: Vec<VxVertexContainer<VxSdfVertex>>,
-	pub(crate) tex_verts: Vec<VxVertexContainer<VxTextureVertex>>,
-	pub(crate) text_data: Vec<VxDrawTextData>,
+
+	buffer: AHashMap<VxRenderModuleId, VxShapeRenderBuffer>,
+	text_data: Vec<VxDrawTextData>,
 
 	transform_count: Option<usize>,
 }
 
 impl VxPainter {
 	pub(crate) fn new() -> Self {
+		let mut buffer = AHashMap::new();
+		buffer.insert(VxRenderModuleId::VERTEX, VxShapeRenderBuffer::new());
+		buffer.insert(VxRenderModuleId::SDF, VxShapeRenderBuffer::new());
+		buffer.insert(VxRenderModuleId::TEXTURE, VxShapeRenderBuffer::new());
+		buffer.insert(VxRenderModuleId::GLYPH, VxShapeRenderBuffer::new());
+		
 		Self {
 			transform_stack: vec![VxMatrix3x3::identity()],
-			vertices: Vec::new(),
-			sdf_verts: Vec::new(),
-			tex_verts: Vec::new(),
+			buffer,
 			text_data: Vec::new(),
 			transform_count: None,
 		}
@@ -66,48 +79,55 @@ impl VxPainter {
 	}
 
 	pub(crate) fn set_vertex_z_value(&mut self, z: i32) {
-		Self::process_set_vertex_z_value(&mut self.vertices, z);
-		Self::process_set_vertex_z_value(&mut self.sdf_verts, z);
-		Self::process_set_vertex_z_value(&mut self.tex_verts, z);
-
+		for buffer in self.buffer.values_mut() {
+			buffer.set_z_value(z);
+		}
 		let point = self.text_data.partition_point(|data| data.is_z_enable());
 		self.text_data[point..].iter_mut().for_each(|data| data.set_z_value(z));
 	}
-	fn process_set_vertex_z_value<T: VxAbstractVertex>(target: &mut Vec<VxVertexContainer<T>>, z: i32) {
-		let point = target.partition_point(|c| c.is_z_enable());
-		target[point..].iter_mut().for_each(|c| c.set_z_value(z));
+
+	pub(crate) fn shapes_buffer_mut(&mut self) -> &mut AHashMap<VxRenderModuleId, VxShapeRenderBuffer> {
+		&mut self.buffer
+	}
+	pub(crate) fn take_text_data(&mut self) -> Vec<VxDrawTextData> {
+		self.text_data.take_keeping_capacity()
 	}
 }
 
+
 impl VxPainter {
-	pub fn draw_rect(&mut self, rect: VxRect, brush: VxColor) {
-		let (mut verts, index) = VxTessellator::tessellate_rect(rect, brush);
+	fn process_add_shape<T: VxAbstractVertex>(&mut self, verts: &[T], index: &[u32]) {
+		let buffer = self.buffer.get_mut(&T::MODULE_ID);
+		if let Some(buf) = buffer {
+			buf.add_shape(verts, index);
+		}
+	}
+
+	pub fn draw_rect(&mut self, rect: VxRect, color: VxColor) {
+		let (mut verts, index) = VxTessellator::tessellate_rect(rect, color);
 		self.apply_current_transform(&mut verts);
-		
-		self.vertices.push(VxVertexContainer::new(verts.to_vec(), index.to_vec()));
+
+		self.process_add_shape(&verts, &index);
 	}
 
 	pub fn draw_sdf_rect(&mut self, sdf_style: VxSdfStyle) {
 		let (mut verts, index) = VxTessellator::tessellate_sdf_rect(sdf_style);
 		self.apply_current_transform(&mut verts);
 
-		self.sdf_verts.push(VxVertexContainer::new(verts.to_vec(), index.to_vec()));
+		self.process_add_shape(&verts, &index);
 	}
 
-	pub fn draw_texture(&mut self, rect: VxRect, base_color: VxColor, tex: &VxTexture) {
-		let Some(id) = tex.id() else { return; };
+	pub fn draw_texture(&mut self, rect: VxRect, texture: &VxTexture, base_color: Option<VxColor>) {
+		let Some(id) = texture.id() else { return; };
 		let (mut verts, index) = VxTessellator::tessellate_texture(
 			rect,
-			base_color,
+			base_color.unwrap_or_else(|| VxColor::rgba(1.0, 1.0, 1.0, 1.0)),
 			VxRect::from_i32(0, 0, 1, 1),
-			id.index as i32
+			id.raw_index() as i32
 		);
-
 		self.apply_current_transform(&mut verts);
 
-		self.tex_verts.push(
-			VxVertexContainer::new(verts.to_vec(), index.to_vec())
-		);
+		self.process_add_shape(&verts, &index);
 	}
 
 	pub fn draw_text(
@@ -121,7 +141,7 @@ impl VxPainter {
 	) {
 		let matrix = self.current_transform();
 		self.text_data.push(VxDrawTextData::new(
-			text, font, color, matrix, outline_color, outline_width, blur_radius, VxRenderMode::Retained
+			text, font, color, matrix, outline_color, outline_width, blur_radius,
 		));
 	}
 }

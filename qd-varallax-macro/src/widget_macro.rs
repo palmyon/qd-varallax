@@ -135,6 +135,8 @@ pub fn vx_widget_button_impl(input: TokenStream) -> TokenStream {
 	let name = input.ident;
 
 	let mut component_field = None;
+	let mut signal_field = None;
+	let mut optimize_field = None;
 
 	if let Data::Struct(data) = input.data {
 		if let Fields::Named(fields) = data.fields {
@@ -147,6 +149,12 @@ pub fn vx_widget_button_impl(input: TokenStream) -> TokenStream {
 							if meta.path.is_ident("component") {
 								component_field = Some(field_name.clone());
 							}
+							if meta.path.is_ident("signals") {
+								signal_field = Some(field_name.clone());
+							}
+							if meta.path.is_ident("optimize_flag") {
+								optimize_field = Some(field_name.clone());
+							}
 							Ok(())
 						});
 					}
@@ -156,6 +164,8 @@ pub fn vx_widget_button_impl(input: TokenStream) -> TokenStream {
 	}
 
 	let component = component_field.expect("VxWidgetButtonImpl> Need #[attr_button(component)] on [VxButtonWidgetComponent].");
+	let signals = signal_field.expect("VxWidgetButtonImpl> Need #[attr_button(component)] on [YourAnySignals].");
+	let optimize = optimize_field.expect("VxWidgetButtonImpl> Need #[attr_button(optimize_flag)] on [bool].");
 
 	let expanded = quote! {
 		impl VxWidgetButtonExtension for #name {
@@ -166,6 +176,14 @@ pub fn vx_widget_button_impl(input: TokenStream) -> TokenStream {
 			#[inline]
 			fn button_component_mut(&mut self) -> &mut VxButtonWidgetComponent {
 				&mut self.#component
+			}
+			#[inline]
+			fn button_signals(&self) -> &VxButtonSignal<Self> {
+				&self.#signals
+			}
+			#[inline]
+			fn optimize_signal(&self) -> bool {
+				self.#optimize
 			}
 		}
 	};

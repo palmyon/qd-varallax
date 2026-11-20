@@ -18,7 +18,7 @@ use crate::{
 
 
 pub struct VxBoundingRectCreator<'a> {
-	res: &'a mut VxAppResource
+	res: &'a mut VxAppResource,
 }
 impl<'a> VxBoundingRectCreator<'a> {
 	pub(crate) fn new(res: &'a mut VxAppResource) -> Self {
@@ -356,39 +356,61 @@ impl VxSpatialLayoutResolver {
 // =================================================================
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum VxSizeHint {
-	None,
-	Content(VxSize),
-	ChildrenSize { padding: f32 },
+pub enum VxSizePolicy {
+	Fixed,
+	Preferred,
+	Expanding,
 }
-impl VxSizeHint {
-	pub fn resolve_size_hint(
-		id: VxWidgetId,
-		widgets: &mut VxGenVector<Box<dyn VxWidget>>,
-		creator: &mut VxBoundingRectCreator
-	) -> VxSize {
-		let mut result = VxRect::default();
 
-		if let Some(widget) = widgets.get_mut(id) {
-			result = match widget.size_hint(creator) {
-				VxSizeHint::Content(size) => VxRect::from_pos_size(VxVec2::default(), size),
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VxLayoutSizePolicy {
+	horizontal: VxSizePolicy,
+	vertical: VxSizePolicy,
+}
 
-				VxSizeHint::ChildrenSize { padding } => {
-					let mut rect = VxRect::default();
-					for child in widget.children().clone() {
-						let size = Self::resolve_size_hint(child, widgets, creator);
-						rect = rect.union(VxRect::from_pos_size(VxVec2::default(), size));
-					}
-					let size = rect.size();
-					rect.with_size(size.with_width(size.width() + (padding * 2.0)).with_height(size.height() + (padding * 2.0)))
-				}
-
-				VxSizeHint::None => VxRect::default()
-			};
-		}
-
-		result.size()
+impl VxLayoutSizePolicy {
+	#[inline]
+	pub const fn new(horizontal: VxSizePolicy, vertical: VxSizePolicy) -> Self {
+		Self { horizontal, vertical }
 	}
+	#[inline]
+	pub fn horizontal_policy(&self) -> VxSizePolicy { self.horizontal }
+	#[inline]
+	pub fn vertical_policy(&self) -> VxSizePolicy { self.vertical }
+	#[inline]
+	pub fn set_horizontal_size_policy(&mut self, policy: VxSizePolicy) { self.horizontal = policy; }
+	#[inline]
+	pub fn set_vertical_size_policy(&mut self, policy: VxSizePolicy) { self.vertical = policy; }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct VxLayoutSizeConstraints {
+	min_size: VxSize,
+	preferred_size: VxSize,
+	max_size: VxSize,
+}
+
+impl VxLayoutSizeConstraints {
+	pub fn new(
+		min_size: VxSize,
+		preferred_size: VxSize,
+		max_size: VxSize,
+	) -> Self {
+		Self { min_size, preferred_size, max_size }
+	}
+
+	#[inline]
+	pub const fn min_size(&self) -> VxSize { self.min_size }
+	#[inline]
+	pub const fn preferred_size(&self) -> VxSize { self.preferred_size }
+	#[inline]
+	pub const fn max_size(&self) -> VxSize { self.max_size }
+	#[inline]
+	pub const fn set_min_size(&mut self, size: VxSize) { self.min_size = size; }
+	#[inline]
+	pub const fn set_preferred_size(&mut self, size: VxSize) { self.preferred_size = size; }
+	#[inline]
+	pub const fn set_max_size(&mut self, size: VxSize) { self.max_size = size; }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -421,8 +443,8 @@ impl VxBoxLayoutContext {
 	pub fn new() -> Self {
 		Self {
 			orientation: VxOrientation::Vertical,
-			main_alignment: VxAlignment::Stretch,
-			cross_alignment: VxAlignment::Stretch,
+			main_alignment: VxAlignment::Center,
+			cross_alignment: VxAlignment::Center,
 			spacing: 10.0,
 			padding: 5.0,
 		}
@@ -478,6 +500,7 @@ pub trait VxBoxLayout: VxWidget + VxBoxLayoutAccessor {
 			&mut VxBoundingRectCreator<'_>,
 			VxRect, &[VxWidgetId],
 			&mut VxGenVector<Box<dyn VxWidget>>,
+			&mut Vec<VxLayoutChildMeta>,
 			&mut Vec<(VxWidgetId, VxRect)>,
 		),
 		VxBoxLayoutContext
@@ -491,8 +514,23 @@ pub trait VxBoxLayoutCalcrator: VxBoxLayout {
 		own_rect: VxRect,
 		children: &[VxWidgetId],
 		widgets: &mut VxGenVector<Box<dyn VxWidget>>,
+		child_meta_workspace: &mut Vec<VxLayoutChildMeta>,
 		results: &mut Vec<(VxWidgetId, VxRect)>,
 	);
+
+	// fn calc_box_layout_contains_size(
+	// 	widgets: &mut VxGenVector<Box<dyn VxWidget>>,
+	// 	layout_context: VxBoxLayoutContext,
+	// 	children: &[VxWidgetId],
+	// ) -> VxSize {
+	// 	let mut result = VxSize::default();
+	// 	for child in children {
+	// 		if let Some(widget) = widgets.get_mut(child) {
+	// 			result += widget
+	// 		}
+	// 	}
+	// 	result
+	// }
 }
 
 pub trait VxBoxLayoutContextWrapExt: VxBoxLayout {
@@ -510,27 +548,27 @@ pub trait VxBoxLayoutContextWrapExt: VxBoxLayout {
 	#[inline]
 	fn set_orientation(&mut self, orientation: VxOrientation) {
 		self.layout_context_mut().set_orientation(orientation);
-		self.set_dirty(VxDirtyFlag::LAYOUT);
+		self.set_dirty(VxDirtyFlag::RequestUpdateLayout);
 	}
 	#[inline]
 	fn set_main_alignment(&mut self, main_alignment: VxAlignment) {
 		self.layout_context_mut().set_main_alignment(main_alignment);
-		self.set_dirty(VxDirtyFlag::LAYOUT);
+		self.set_dirty(VxDirtyFlag::RequestUpdateLayout);
 	}
 	#[inline]
 	fn set_cross_alignment(&mut self, cross_alignment: VxAlignment) {
 		self.layout_context_mut().set_cross_alignment(cross_alignment);
-		self.set_dirty(VxDirtyFlag::LAYOUT);
+		self.set_dirty(VxDirtyFlag::RequestUpdateLayout);
 	}
 	#[inline]
 	fn set_spacing(&mut self, spacing: f32) {
 		self.layout_context_mut().set_spacing(spacing);
-		self.set_dirty(VxDirtyFlag::LAYOUT);
+		self.set_dirty(VxDirtyFlag::RequestUpdateLayout);
 	}
 	#[inline]
 	fn set_padding(&mut self, padding: f32) {
 		self.layout_context_mut().set_padding(padding);
-		self.set_dirty(VxDirtyFlag::LAYOUT);
+		self.set_dirty(VxDirtyFlag::RequestUpdateLayout);
 	}
 }
 
@@ -551,23 +589,58 @@ impl<T: VxBoxLayout + ?Sized> VxBoxLayoutContextWrapExt for T {}
 impl<T: VxBoxLayout + ?Sized> VxBoxLayoutFunctionExt for T {}
 
 
-pub struct VxBoxLayoutResolver {
+#[derive(Clone, Copy, Debug)]
+pub struct VxLayoutChildMeta {
+    id: VxWidgetId,
+    policy: VxLayoutSizePolicy,
+    constraints: VxLayoutSizeConstraints,
+    computed_size: VxSize,
+}
+
+impl VxLayoutChildMeta {
+    pub fn new(id: VxWidgetId, policy: VxLayoutSizePolicy, constraints: VxLayoutSizeConstraints, computed_size: VxSize) -> Self {
+        Self { id, policy, constraints, computed_size }
+    }
+
+    #[inline]
+    pub const fn id(&self) -> VxWidgetId { self.id }
+    #[inline]
+    pub const fn policy(&self) -> VxLayoutSizePolicy { self.policy }
+    #[inline]
+    pub const fn constraints(&self) -> VxLayoutSizeConstraints { self.constraints }
+    #[inline]
+    pub const fn computed_size(&self) -> VxSize { self.computed_size }
+
+	#[inline]
+    pub const fn set_id(&mut self, id: VxWidgetId) { self.id = id; }
+	#[inline]
+    pub const fn set_policy(&mut self, policy: VxLayoutSizePolicy) { self.policy = policy; }
+	#[inline]
+    pub const fn set_constraints(&mut self, constraints: VxLayoutSizeConstraints) { self.constraints = constraints; }
+	#[inline]
+    pub const fn set_computed_size(&mut self, computed_size: VxSize) { self.computed_size = computed_size; }
+}
+
+
+pub(crate) struct VxLayoutResolver {
 	computed_rects: AHashMap<VxWidgetId, VxRect>,
 	need_update_layout_id: AHashSet<VxWidgetId>,
+	workspace: Vec<VxLayoutChildMeta>,
 	results: Vec<(VxWidgetId, VxRect)>,
 }
 
-impl VxBoxLayoutResolver {
+impl VxLayoutResolver {
 	#[inline]
-	pub fn new() -> Self {
+	pub(crate) fn new() -> Self {
 		Self {
 			computed_rects: AHashMap::new(),
 			need_update_layout_id: AHashSet::new(),
+			workspace: Vec::new(),
 			results: Vec::new(),
 		}
 	}
 
-	pub fn resolve_container(
+	pub(crate) fn resolve_container(
 		&mut self,
 		bounding_rect_creator: &mut VxBoundingRectCreator,
 		id: VxWidgetId,
@@ -593,8 +666,11 @@ impl VxBoxLayoutResolver {
 			rect,
 			&children,
 			widgets,
+			&mut self.workspace,
 			&mut self.results,
 		);
+
+		self.workspace.clear();
 
 		for (child_id, child_rect) in std::mem::take(&mut self.results) {
 			if let Some(widget) = widgets.get(child_id) {
@@ -613,21 +689,21 @@ impl VxBoxLayoutResolver {
 	}
 
 	#[inline]
-	pub fn take_computed_rects(&mut self) -> AHashMap<VxWidgetId, VxRect> {
+	pub(crate) fn take_computed_rects(&mut self) -> AHashMap<VxWidgetId, VxRect> {
 		std::mem::take(&mut self.computed_rects)
 	}
 
 	#[inline]
-	pub fn clear_cache(&mut self) {
+	pub(crate) fn clear_cache(&mut self) {
 		self.computed_rects.clear();
 	}
 
 	#[inline]
-	pub fn add_need_update_layout_id(&mut self, id: VxWidgetId) {
+	pub(crate) fn add_need_update_layout_id(&mut self, id: VxWidgetId) {
 		self.need_update_layout_id.insert(id);
 	}
 	#[inline]
-	pub fn take_need_update_layout_id(&mut self) -> AHashSet<VxWidgetId> {
+	pub(crate) fn take_need_update_layout_id(&mut self) -> AHashSet<VxWidgetId> {
 		std::mem::take(&mut self.need_update_layout_id)
 	}
 }

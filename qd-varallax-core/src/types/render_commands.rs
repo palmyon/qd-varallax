@@ -1,7 +1,8 @@
+
 use crate::{
 	core::glyph::VxFont, types::{
-		color::VxColor, transform::VxMatrix3x3, vertex::VxAbstractVertex
-	}
+		color::VxColor, transform::VxMatrix3x3
+	}, utils::VxTakeKeepingCapacityExt,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash, PartialOrd, Ord)]
@@ -20,7 +21,6 @@ pub(crate) struct VxDrawTextData {
 	pub(crate) outline_color: VxColor,
 	pub(crate) outline_width: f32,
 	pub(crate) blur_radius: f32,
-	pub(crate) render_mode: VxRenderMode,
 }
 
 impl VxDrawTextData {
@@ -33,7 +33,6 @@ impl VxDrawTextData {
 		outline_color: VxColor,
 		outline_width: f32,
 		blur_radius: f32,
-		render_mode: VxRenderMode,
 	) -> Self {
 		Self {
 			text: text.into(),
@@ -44,7 +43,6 @@ impl VxDrawTextData {
 			outline_color,
 			outline_width,
 			blur_radius,
-			render_mode
 		}
 	}
 	#[inline]
@@ -70,39 +68,6 @@ impl VxVertexZValue {
 			Self::Disable => 0,
 			Self::Enable { z } => *z,
 		}
-	}
-}
-
-pub(crate) struct VxVertexContainer<T: VxAbstractVertex> {
-	pub(crate) verts: Vec<T>,
-	pub(crate) index: Vec<u32>,
-	z_value: VxVertexZValue,
-}
-
-impl<T: VxAbstractVertex> VxVertexContainer<T> {
-	#[inline]
-	pub fn new(verts: Vec<T>, index: Vec<u32>) -> Self {
-		Self {
-			verts,
-			index,
-			z_value: VxVertexZValue::Disable,
-		}
-	}
-	#[inline]
-	pub fn verts(&mut self) -> Vec<T> {
-		std::mem::take(&mut self.verts)
-	}
-	#[inline]
-	pub fn index(&mut self) -> Vec<u32> {
-		std::mem::take(&mut self.index)
-	}
-	#[inline]
-	pub fn z_value(&self) -> i32 { self.z_value.z_value() }
-	#[inline]
-	pub fn is_z_enable(&self) -> bool { self.z_value != VxVertexZValue::Disable }
-	#[inline]
-	pub fn set_z_value(&mut self, z: i32) {
-		self.z_value = VxVertexZValue::Enable { z };
 	}
 }
 
@@ -192,7 +157,7 @@ impl VxDrawLineContainer {
 	#[inline]
 	pub fn draw_lines_take(&mut self) -> Vec<VxDrawLine> {
 		self.set_sorted(false);
-		std::mem::take(&mut self.draw_lines)
+		self.draw_lines.take_keeping_capacity()
 	}
 	#[inline]
 	pub const fn set_sorted(&mut self, sorted: bool) {
@@ -252,4 +217,111 @@ impl VxDirtyCheckResult {
 			*self = other;
 		}
 	}
+}
+
+
+
+pub(crate) struct VxPaintShapeCommands {
+	z_value: VxVertexZValue,
+
+	vertex_len_offset: usize,
+	vertex_count: usize,
+	index_len_offset: usize,
+	index_count: usize,
+}
+
+impl VxPaintShapeCommands {
+	#[inline]
+	pub(crate) fn new(
+		vertex_len_offset: usize,
+		vertex_count: usize,
+		index_len_offset: usize,
+		index_count: usize,
+	) -> Self {
+		Self {
+			z_value: VxVertexZValue::Disable,
+			vertex_len_offset,
+			vertex_count,
+			index_len_offset,
+			index_count,
+		}
+	}
+
+	pub fn set_z_value(&mut self, z: i32) {
+		self.z_value = VxVertexZValue::Enable { z };
+	}
+	pub fn z_value(&self) -> i32 {
+		match self.z_value {
+			VxVertexZValue::Disable => 0,
+			VxVertexZValue::Enable { z } => z
+		}
+	}
+	pub fn is_z_enable(&self) -> bool {
+		match self.z_value {
+			VxVertexZValue::Disable => false,
+			_ => true,
+		}
+	}
+	pub fn index_len_offset(&self) -> usize { self.index_len_offset }
+	pub fn index_count(&self) -> usize { self.index_count }
+}
+
+pub struct VxShapeRenderBuffer {
+	vertex_buffer: Vec<u8>,
+	vertex_count: usize,
+	index_buffer: Vec<u32>,
+	commands: Vec<VxPaintShapeCommands>,
+}
+impl VxShapeRenderBuffer {
+	pub(crate) fn new() -> Self {
+		Self {
+			vertex_buffer: Vec::new(),
+			vertex_count: 0,
+			index_buffer: Vec::new(),
+			commands: Vec::new(),
+		}
+	}
+
+	pub fn add_shape<T: bytemuck::Pod + bytemuck::Zeroable>(&mut self, verts: &[T], index: &[u32]) {
+		let vertex_bytes: &[u8] = bytemuck::cast_slice(verts);
+
+		let command = VxPaintShapeCommands::new(
+			self.vertex_buffer.len(),
+			verts.len(),
+			self.index_buffer.len(),
+			index.len()
+		);
+		self.commands.push(command);
+
+		self.vertex_buffer.extend_from_slice(vertex_bytes);
+		self.index_buffer.extend(index.iter().map(|&i| i + self.vertex_count as u32));
+		self.vertex_count += verts.len();
+	}
+
+	pub fn set_z_value(&mut self, z: i32) {
+		let point = self.commands.partition_point(|c| c.is_z_enable());
+		self.commands[point..].iter_mut().for_each(|c| c.set_z_value(z));
+	}
+
+	pub fn clear(&mut self) {
+		self.vertex_buffer.clear();
+		self.index_buffer.clear();
+		self.vertex_count = 0;
+		self.commands.clear();
+	}
+
+	#[inline]
+	pub fn vertex_buffer(&self) -> &Vec<u8> { &self.vertex_buffer }
+	#[inline]
+	pub fn vertex_buffer_mut(&mut self) -> &mut Vec<u8> { &mut self.vertex_buffer }
+	#[inline]
+	pub fn index_buffer(&self) -> &Vec<u32> { &self.index_buffer }
+	#[inline]
+	pub fn index_buffer_mut(&mut self) -> &mut Vec<u32> { &mut self.index_buffer }
+	#[inline]
+	pub fn commands(&self) -> &Vec<VxPaintShapeCommands> { &self.commands }
+	#[inline]
+	pub fn commands_mut(&mut self) -> &mut Vec<VxPaintShapeCommands> { &mut self.commands }
+	#[inline]
+	pub fn is_empty(&self) -> bool { self.vertex_count == 0 }
 }

@@ -15,6 +15,9 @@ where Self:
 			attributes: Self::vertex_attributes(),
 		}
 	}
+	fn module_id(&self) -> VxRenderModuleId {
+		Self::MODULE_ID
+	}
 
 	fn pos(&self) -> VxVec3;
 	fn set_pos(&mut self, pos: VxVec3);
@@ -70,7 +73,7 @@ impl VxVertex {
 	];
 	#[inline]
 	pub const fn new(pos: VxVec3, color: VxColor) -> Self {
-		Self { pos, color: color.to_vxcoloru8() }
+		Self { pos, color: color.to_color_u8() }
 	}
 }
 
@@ -126,9 +129,9 @@ impl VxSdfVertex {
 	) -> Self {
 		Self {
 			pos,
-			color: color.to_vxcoloru8(),
+			color: color.to_color_u8(),
 			radius, uv,size,
-			outline_color: outline_color.to_vxcoloru8(),
+			outline_color: outline_color.to_color_u8(),
 			outline_width, blur_radius
 		}
 	}
@@ -168,7 +171,7 @@ impl VxTextureVertex {
 	#[inline]
 	pub fn new(pos: VxVec3, color: VxColor, texture_coordinate: VxVec2, texture_index: i32) -> Self {
 		Self {
-			pos, color: color.to_vxcoloru8(), texture_coordinate, texture_index
+			pos, color: color.to_color_u8(), texture_coordinate, texture_index
 		}
 	}
 }
@@ -221,8 +224,8 @@ impl VxGlyphVertex {
 		blur_radius: f32
 	) -> Self {
 		Self {
-			pos, color: color.to_vxcoloru8(), texture_coordinate, texture_index,
-			outline_color: outline_color.to_vxcoloru8(), outline_width, blur_radius
+			pos, color: color.to_color_u8(), texture_coordinate, texture_index,
+			outline_color: outline_color.to_color_u8(), outline_width, blur_radius
 		}
 	}
 }

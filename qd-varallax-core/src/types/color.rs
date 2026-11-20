@@ -371,7 +371,7 @@ impl VxColor {
 	/// ## VxColor> conversions> to_vxcoloru8()
 	/// Returns the `RGBA` components as [`VxColorU8`].
 	#[inline]
-	pub const fn to_vxcoloru8(&self) -> VxColorU8 {
+	pub const fn to_color_u8(&self) -> VxColorU8 {
 		let (r, g, b, a) = self.to_tuple_u8();
 		VxColorU8::rgba(r, g, b, a)
 	}

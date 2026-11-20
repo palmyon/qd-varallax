@@ -2,7 +2,7 @@
 
 use qd_varallax_macro::VxWindowImpl;
 use qd_varallax_core::{
-	abstracts::{abstract_widgets::VxHbvhHierarchy, prelude::*}, core::{gpu::VxGpuBackend, prelude::*},
+	abstracts::prelude::*, core::{gpu::VxGpuBackend, prelude::*},
 };
 use qd_varallax_widgets::{
 	abstracts::value_components::VxWidgetValueExtensionExt,
@@ -26,7 +26,11 @@ impl VxWindow for DemoWindow {
 	fn init_event(&mut self) {
 		self.set_window_layer(VxWindowLayer::AlwaysOnTopLayer);
 		let mut v_layout = VxVBoxLayoutWidget::new(None);
-		v_layout.set_padding(10.0);
+		let button = VxButtonWidget::new("HELLO", None);
+		button.signals.clicked.connect(|_, pos| {
+			println!("{:?}", pos);
+		});
+		v_layout.add_widget(button);
 
 		let mut slider = VxSliderWidget::new("SoundLevel", None);
 		// slider.set_font(VxFont::from_family_str("kokumr", 13.0));
@@ -35,7 +39,6 @@ impl VxWindow for DemoWindow {
 
 		for _ in 0..1 {
 			let mut layout = VxHBoxLayoutWidget::new(None);
-			layout.set_hbvh_hierarchy(VxHbvhHierarchy::Parent);
 			for _ in 0..5 {
 				let mut button = VxButtonWidget::new("", None);
 				button.set_font(VxFont::from_family_str("kokumr", 13.0));
@@ -58,7 +61,7 @@ impl VxWindow for DemoWindow {
 
 fn main() {
 	let mut app = VxApplication::new()
-		.with_render_backend(VxGpuBackend::DX12)
+		.with_render_backend(VxGpuBackend::VULKAN)
 		.with_target_frame_rate(60.0);
 	let window = DemoWindow::new(Default::default());
 	app.add_window(window);

@@ -1,9 +1,17 @@
 use qd_varallax_core::{
-	abstracts::prelude::*,
+	abstracts::{
+		abstract_layouts::VxLayoutSizePolicy,
+		prelude::*
+	},
 	core::prelude::*,
 	types::prelude::*,
 };
-use qd_varallax_macro::{VxWidgetButtonImpl, VxWidgetImpl, VxWidgetTextImpl, VxWidgetValueImpl};
+use qd_varallax_macro::{
+	VxWidgetButtonImpl,
+	VxWidgetImpl,
+	VxWidgetTextImpl,
+	VxWidgetValueImpl
+};
 
 use crate::{
 	abstracts::value_components::{
@@ -12,6 +20,7 @@ use crate::{
 		VxWidgetValueExtensionExt
 	},
 	button::{
+		VxButtonSignal,
 		VxButtonWidgetComponent,
 		VxWidgetButtonExtension,
 		VxWidgetButtonExtensionExt,
@@ -35,21 +44,35 @@ pub struct VxSliderWidget {
 	#[attr_value(component)]
 	value_component: VxValueWidgetComponent,
 
+	#[attr_button(signals)]
+	button_signals: VxButtonSignal<Self>,
+	#[attr_button(optimize_flag)]
+	optimize_flag: bool,
+
 	slider_rect: VxRect,
 	text_bounding_rect: VxRect,
 }
 
 impl VxWidget for VxSliderWidget {
-	fn size_hint(&mut self, creator: &mut VxBoundingRectCreator) -> VxSizeHint {
+	fn size_constraints(&mut self, creator: &mut VxBoundingRectCreator) -> VxLayoutSizeConstraints {
 		if self.need_update_text_bounding_rect() {
-			let bounding_rect = creator.create_text_bounding_rect(self.text(), self.font());
-			self.text_bounding_rect = bounding_rect;
+			let rect = creator.create_text_bounding_rect(self.text(), self.font());
+			self.text_bounding_rect = rect;
 			self.updated_text_bounding_rect();
 		}
-		let mut size = self.text_bounding_rect.size();
-		size = size.with_width(size.width() + Self::SLIDER_MIN_WIDTH).with_height(size.height().max(Self::SLIDER_HEIGHT));
-		VxSizeHint::Content(size)
+		VxLayoutSizeConstraints::new(
+			VxSize::new(
+				self.text_bounding_rect.width() + Self::PADDING_BETWEEN_TEXT_SLIDER + 10.0,
+				self.text_bounding_rect.height().max(Self::SLIDER_HEIGHT)
+			),
+			VxSize::new(
+				self.text_bounding_rect.width() + Self::PADDING_BETWEEN_TEXT_SLIDER + 300.0,
+				self.text_bounding_rect.height().max(Self::SLIDER_HEIGHT) + 5.0
+			),
+			VxSize::new(f32::MAX, f32::MAX)
+		)
 	}
+
 	fn paint(&mut self, painter: &mut qd_varallax_core::painter::painter::VxPainter, palette: &VxColorPalette) {
 		let bounding_rect = self.bounding_rect();
 		let text_bounding_rect = self.text_bounding_rect;
@@ -138,8 +161,10 @@ impl VxSliderWidget {
 	const TOGGLE_SIZE: f32 = Self::SLIDER_HEIGHT + 2.0;
 	const PADDING_BETWEEN_TEXT_SLIDER: f32 = 6.0;
 	pub fn new(label: impl Into<String>, parent: Option<VxWidgetId>) -> Self {
+		let mut context = VxWidgetContext::new(parent);
+		context.set_size_policy(VxLayoutSizePolicy::new(VxSizePolicy::Expanding, VxSizePolicy::Preferred));
 		Self {
-			context: VxWidgetContext::new(parent),
+			context,
 			button_component: VxButtonWidgetComponent::new(),
 			text_component: VxTextWidgetComponent::new(
 				VxFont::default(),
@@ -148,6 +173,8 @@ impl VxSliderWidget {
 				0.0,
 			),
 			value_component: VxValueWidgetComponent::new(0.0, 100.0),
+			button_signals: VxButtonSignal::new(),
+			optimize_flag: false,
 			slider_rect: VxRect::default(),
 			text_bounding_rect: VxRect::default(),
 		}
@@ -157,7 +184,7 @@ impl VxSliderWidget {
 impl VxSliderWidget {
 	fn move_slider(&mut self, event: &VxMouseEvent) -> bool {
 		let slider_rect = self.slider_rect;
-		let pos = event.pos() - self.pos();
+		let pos = event.pos() - self.local_pos();
 		let text_width = self.text_bounding_rect.width();
 		let is_contains = slider_rect.contains(pos);
 		if is_contains {

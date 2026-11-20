@@ -9,29 +9,40 @@ use winit::{
 use crate::{
 	abstracts::{
 		abstract_widgets::{
-			VxWidget, VxWidgetHandler, VxWidgetId
-		}, window_function::VxWindowFunctions
-	}, core::{
+			VxWidget,
+			VxWidgetHandler,
+			VxWidgetId
+		},
+		window_function::VxWindowFunctions
+	},
+	core::{
 		gpu::VxGpuResource,
 		renderer::VxRenderer,
 		resource::VxAppResource,
 		scene::VxScene,
-	}, painter::painter::VxPainter, types::{
+	},
+	painter::painter::VxPainter,
+	types::{
 		event::{
 			VxEvent,
 			VxEventResult,
 			VxKeyEvent,
 			VxMouseEvent,
 			VxWindowEvent
-		}, geometry::VxSize, input::{
+		},
+		geometry::VxSize,
+		input::{
 			VxInputState,
-			VxKeyModifierState,
-			VxKeyboardState,
-			VxMouseState
-		}, render_commands::{
+		},
+		render_commands::{
 			VxDirtyCheckResult,
 			VxRenderMode
-		}, style::{VxColorPalette, VxThemeMode}, transform::VxMatrix4x4
+		},
+		style::{
+			VxColorPalette,
+			VxThemeMode
+		},
+		transform::VxMatrix4x4
 	},
 };
 
@@ -115,7 +126,6 @@ pub struct VxWindowContext {
 
 impl VxWindowContext {
 	pub fn new(gpu: &VxGpuResource, window: Arc<Window>, proxy: EventLoopProxy<VxEvent>) -> Self {
-		window.set_ime_allowed(true);
 		let size = window.inner_size();
 
 		let surface = gpu.instance.create_surface(window.clone())
@@ -145,16 +155,6 @@ impl VxWindowContext {
 
 		let renderer = VxRenderer::new(gpu, &config);
 
-		let input = VxInputState::new(
-			VxMouseState::new(
-				Default::default(),
-				Default::default(),
-				Default::default(),
-			),
-			VxKeyboardState::new("".into()),
-			VxKeyModifierState::new(false, false, false),
-		);
-
 		Self {
 			window,
 			proxy,
@@ -164,7 +164,7 @@ impl VxWindowContext {
 			scene: VxScene::new(),
 			painter: VxPainter::new(),
 			palette: VxColorPalette::from_theme(theme),
-			input,
+			input: VxInputState::new(),
 			next_update_mode: VxDirtyCheckResult::All,
 			is_dirty: true,
 			window_size: VxSize::default(),
@@ -486,7 +486,8 @@ pub trait VxWindowExt: VxWindow {
 	#[inline]
 	fn theme(&self) -> VxThemeMode {
 		self.context().as_ref()
-			.map(|ctx| ctx.theme()).unwrap_or_else(|| VxThemeMode::Dark)
+			.map(|ctx| ctx.theme())
+			.unwrap_or_else(|| VxThemeMode::Dark)
 	}
 }
 impl<T: VxWindow + ?Sized> VxWindowExt for T {}

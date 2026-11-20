@@ -6,4 +6,3 @@ pub mod core;
 pub mod types;
 pub mod utils;
 pub mod painter;
-mod develop_examples;

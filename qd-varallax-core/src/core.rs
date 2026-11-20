@@ -10,3 +10,4 @@ pub mod signal;
 pub mod systems;
 pub mod immediate;
 pub mod prelude;
+pub mod new_application;

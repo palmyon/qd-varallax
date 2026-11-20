@@ -1,4 +1,4 @@
-use qd_varallax_core::{abstracts::prelude::*, core::prelude::*, types::prelude::*, vx_widget_signals};
+use qd_varallax_core::{abstracts::{abstract_layouts::VxLayoutSizePolicy, prelude::*}, core::prelude::*, types::prelude::*, vx_widget_signals};
 use qd_varallax_macro::{VxWidgetButtonImpl, VxWidgetImpl, VxWidgetTextImpl};
 
 use crate::text::{VxTextWidgetComponent, VxWidgetTextExtension, VxWidgetTextExtensionExt};
@@ -34,6 +34,8 @@ impl VxButtonWidgetComponent {
 pub trait VxWidgetButtonExtension: VxWidget {
 	fn button_component(&self) -> &VxButtonWidgetComponent;
 	fn button_component_mut(&mut self) -> &mut VxButtonWidgetComponent;
+	fn button_signals(&self) -> &VxButtonSignal<Self>;
+	fn optimize_signal(&self) -> bool;
 }
 
 pub trait VxWidgetButtonExtensionExt: VxWidgetButtonExtension {
@@ -45,6 +47,69 @@ pub trait VxWidgetButtonExtensionExt: VxWidgetButtonExtension {
 	fn is_clickable(&self) -> bool { self.button_component().is_clickable() }
 	#[inline]
 	fn set_clickable(&mut self, clickable: bool) { self.button_component_mut().set_clickable(clickable); }
+
+	fn handle_press_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+		if !self.is_enabled() || !self.is_clickable() { return VxEventResult::Ignore }
+		if let Some(button) = event.button() {
+			if button != VxMouseButton::Left { return VxEventResult::Ignore; }
+		}
+		self.set_pressed(true);
+		if !self.is_block_signal() {
+			self.button_signals().pressed.clone().emit(self, &event.pos());
+		}
+		self.set_dirty(VxDirtyFlag::REPAINT);
+		VxEventResult::Accept
+	}
+
+	fn handle_release_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+		if !self.is_enabled() || !self.is_clickable() { return VxEventResult::Ignore }
+		if let Some(button) = event.button() {
+			if button != VxMouseButton::Left { return VxEventResult::Ignore; }
+		}
+		if !self.is_block_signal() {
+			self.button_signals().released.clone().emit(self, &event.pos());
+		}
+		self.set_dirty(VxDirtyFlag::REPAINT);
+		if self.is_hovered() && self.is_pressed() {
+			self.set_pressed(false);
+			if !self.is_block_signal() && self.is_clickable() {
+				self.button_signals().clicked.clone().emit(self, &event.pos());
+			}
+			VxEventResult::Accept
+		} else {
+			self.set_pressed(false);
+			VxEventResult::Ignore
+		}
+	}
+
+	fn handle_enter_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+		if !self.is_enabled() { return VxEventResult::Ignore }
+		self.set_hovered(true);
+		self.set_dirty(VxDirtyFlag::REPAINT);
+		if !self.is_block_signal() {
+			self.button_signals().hovered.clone().emit(self, &event.pos());
+		}
+		VxEventResult::Accept
+	}
+
+	fn handle_leave_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+		if !self.is_enabled() { return VxEventResult::Ignore }
+		self.set_hovered(false);
+		self.set_pressed(false);
+		self.set_dirty(VxDirtyFlag::REPAINT);
+		if !self.is_block_signal() {
+			self.button_signals().leaved.clone().emit(self, &event.pos());
+		}
+		VxEventResult::Accept
+	}
+
+	fn handle_move_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+		if !self.is_enabled() || self.optimize_signal() || self.is_block_signal() {
+			return VxEventResult::Ignore
+		}
+		self.button_signals().moved.clone().emit(self, &event.pos());
+		VxEventResult::Ignore
+	}
 }
 pub(crate) trait VxWidgetButtonExtensionInternalExt: VxWidgetButtonExtension {
 	#[inline]
@@ -61,7 +126,9 @@ pub struct VxButtonWidget {
 	context: VxWidgetContext,
 	#[attr_button(component)]
 	button_component: VxButtonWidgetComponent,
+	#[attr_button(signals)]
 	pub signals: VxButtonSignal<Self>,
+	#[attr_button(optimize_flag)]
 	optimize_signal: bool,
 
 	corner_radius: f32,
@@ -73,16 +140,19 @@ pub struct VxButtonWidget {
 }
 
 impl VxWidget for VxButtonWidget {
-	#[inline]
-	fn size_hint(&mut self, creator: &mut VxBoundingRectCreator) -> VxSizeHint {
+	fn size_constraints(&mut self, creator: &mut VxBoundingRectCreator) -> VxLayoutSizeConstraints {
 		if self.need_update_text_bounding_rect() {
-			let bounding_rect = creator.create_text_bounding_rect(&self.text(), self.font());
-			self.text_bounding_rect = bounding_rect;
+			let rect = creator.create_text_bounding_rect(self.text(), self.font());
+			self.text_bounding_rect = rect;
 			self.updated_text_bounding_rect();
 		}
-		let size = self.text_bounding_rect.size();
-		VxSizeHint::Content(VxSize::new(size.width() + 2.0, size.height() + 2.0))
+		VxLayoutSizeConstraints::new(
+			self.text_bounding_rect.size(),
+			VxSize::new(self.text_bounding_rect.width() + 5.0, self.text_bounding_rect.height() + 10.0),
+			VxSize::MAX
+		)
 	}
+
 	fn paint(&mut self, painter: &mut qd_varallax_core::painter::painter::VxPainter, palette: &qd_varallax_core::types::style::VxColorPalette) {
 		let color = {
 			if !self.is_enabled() {
@@ -98,7 +168,7 @@ impl VxWidget for VxButtonWidget {
 			}
 		};
 		painter.draw_sdf_rect(VxSdfStyle::new(
-			VxRectR::new(self.bounding_rect(), self.corner_radius),
+			VxRectR::new(self.layout_rect(), self.corner_radius),
 			color,
 			palette.outline(),
 			self.outline_width,
@@ -122,69 +192,27 @@ impl VxWidget for VxButtonWidget {
 	}
 
 	fn mouse_enter_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
-		if !self.is_enabled() { return VxEventResult::Ignore }
-		self.set_hovered(true);
-		self.set_dirty(VxDirtyFlag::REPAINT);
-		if !self.is_block_signal() {
-			self.signals.hovered.clone().emit(self, &event.pos());
-		}
-		VxEventResult::Accept
+		self.handle_enter_event(event)
 	}
 	fn mouse_leave_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
-		if !self.is_enabled() { return VxEventResult::Ignore }
-		self.set_hovered(false);
-		self.set_pressed(false);
-		self.set_dirty(VxDirtyFlag::REPAINT);
-		if !self.is_block_signal() {
-			self.signals.leaved.clone().emit(self, &event.pos());
-		}
-		VxEventResult::Accept
+		self.handle_leave_event(event)
 	}
 	fn mouse_press_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
-		if !self.is_enabled() || !self.is_clickable() { return VxEventResult::Ignore }
-		if let Some(button) = event.button() {
-			if button != VxMouseButton::Left { return VxEventResult::Ignore; }
-		}
-		self.set_pressed(true);
-		if !self.is_block_signal() {
-			self.signals.pressed.clone().emit(self, &event.pos());
-		}
-		self.set_dirty(VxDirtyFlag::REPAINT);
-		VxEventResult::Accept
+		self.handle_press_event(event)
 	}
 	fn mouse_release_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
-		if !self.is_enabled() || !self.is_clickable() { return VxEventResult::Ignore }
-		if let Some(button) = event.button() {
-			if button != VxMouseButton::Left { return VxEventResult::Ignore; }
-		}
-		if !self.is_block_signal() {
-			self.signals.released.clone().emit(self, &event.pos());
-		}
-		self.set_dirty(VxDirtyFlag::REPAINT);
-		if self.is_hovered() && self.is_pressed() {
-			self.set_pressed(false);
-			if !self.is_block_signal() && self.is_clickable() {
-				self.signals.clicked.clone().emit(self, &event.pos());
-			}
-			VxEventResult::Accept
-		} else {
-			self.set_pressed(false);
-			VxEventResult::Ignore
-		}
+		self.handle_release_event(event)
 	}
 	fn mouse_move_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
-		if !self.is_enabled() || self.optimize_signal || self.is_block_signal() {
-			return VxEventResult::Ignore
-		}
-		self.signals.moved.clone().emit(self, &event.pos());
-		VxEventResult::Ignore
+		self.handle_move_event(event)
 	}
 }
 
 impl VxButtonWidget {
 	#[inline]
 	pub fn new(text: impl Into<String>, parent: Option<VxWidgetId>) -> Self {
-		let context = VxWidgetContext::new(parent);
+		let mut context = VxWidgetContext::new(parent);
+		context.set_size_policy(VxLayoutSizePolicy::new(VxSizePolicy::Expanding, VxSizePolicy::Preferred));
 		Self {
 			context,
 			button_component: VxButtonWidgetComponent::new(),

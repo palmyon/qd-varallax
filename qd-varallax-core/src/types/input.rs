@@ -1,5 +1,10 @@
 use ahash::AHashMap;
 
+use winit::event::{
+	MouseScrollDelta as WinitMouseScrollDelta,
+	TouchPhase as WinitTouchPhase
+};
+
 use crate::types::geometry::VxVec2;
 
 
@@ -105,13 +110,12 @@ impl VxKeyState {
 
 pub struct VxKeyboardState {
 	keys: AHashMap<VxKey, VxKeyState>,
-	text_input: String,
 }
 
 impl VxKeyboardState {
 	#[inline]
-	pub fn new(text_input: String) -> Self {
-		Self { keys: AHashMap::new(), text_input }
+	pub fn new() -> Self {
+		Self { keys: AHashMap::new() }
 	}
 	#[inline]
 	pub const fn keys(&self) -> &AHashMap<VxKey, VxKeyState> {
@@ -120,14 +124,6 @@ impl VxKeyboardState {
 	#[inline]
 	pub const fn keys_mut(&mut self) -> &mut AHashMap<VxKey, VxKeyState> {
 		&mut self.keys
-	}
-	#[inline]
-	pub const fn text_input(&self) -> &String {
-		&self.text_input
-	}
-	#[inline]
-	pub const fn text_input_mut(&mut self) -> &mut String {
-		&mut self.text_input
 	}
 }
 
@@ -157,17 +153,52 @@ impl VxKeyModifierState {
 	}
 }
 
+pub struct VxImeState {
+	enabled: bool,
+	editing_string: String,
+	finalize_string: String,
+}
+impl VxImeState {
+	pub(crate) fn new() -> Self {
+		Self {
+			enabled: true,
+			editing_string: String::new(),
+			finalize_string: String::new(),
+		}
+	}
+
+	#[inline]
+	pub const fn is_enabled(&self) -> bool { self.enabled }
+	#[inline]
+	pub fn editing_string(&self) -> &String { &self.editing_string }
+	#[inline]
+	pub fn editing_string_mut(&mut self) -> &mut String { &mut self.editing_string }
+	#[inline]
+	pub fn finalize_string(&self) -> &String { &self.finalize_string }
+	#[inline]
+	pub fn finalize_string_mut(&mut self) -> &mut String { &mut self.finalize_string }
+
+	#[inline]
+	pub const fn set_enabled(&mut self, enabled: bool) { self.enabled = enabled; }
+}
+
 
 pub struct VxInputState {
 	mouse: VxMouseState,
 	key: VxKeyboardState,
 	modifier: VxKeyModifierState,
+	ime: VxImeState,
 }
 
 impl VxInputState {
 	#[inline]
-	pub(crate) const fn new(mouse: VxMouseState, key: VxKeyboardState, modifier: VxKeyModifierState) -> Self {
-		Self { mouse, key, modifier }
+	pub(crate) fn new() -> Self {
+		Self {
+			mouse: VxMouseState::new(VxVec2::default(), VxVec2::default(), VxVec2::default()),
+			key: VxKeyboardState::new(),
+			modifier: VxKeyModifierState::new(false, false, false),
+			ime: VxImeState::new(),
+		}
 	}
 	#[inline]
 	pub const fn mouse(&self) -> &VxMouseState {
@@ -192,5 +223,55 @@ impl VxInputState {
 	#[inline]
 	pub const fn set_modifier_state(&mut self, modifier: VxKeyModifierState) {
 		self.modifier = modifier;
+	}
+	#[inline]
+	pub const fn ime(&self) -> &VxImeState { &self.ime }
+	#[inline]
+	pub const fn ime_mut(&mut self) -> &mut VxImeState { &mut self.ime }
+}
+
+bitflags::bitflags! {
+	#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+	pub struct VxKeyModifiers: u32 {
+		const NO_MODIFER     = 0;
+		const ALT_MODIFIER   = 0 << 1;
+		const CTRL_MODIFIER  = 0 << 2;
+		const SHIFT_MODIFIER = 0 << 3;
+		const META_MODIFIER  = 0 << 4;
+	}
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum VxInputEventPhase {
+	Started,
+	Moved,
+	Ended,
+	Cancelled,
+}
+impl From<WinitTouchPhase> for VxInputEventPhase {
+	#[inline]
+	fn from(value: WinitTouchPhase) -> Self {
+		match value {
+			WinitTouchPhase::Started => Self::Started,
+			WinitTouchPhase::Moved => Self::Moved,
+			WinitTouchPhase::Ended => Self::Ended,
+			WinitTouchPhase::Cancelled => Self::Cancelled,
+		}
+	}
+}
+
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum VxMouseWheelDelta {
+	LineDelta { delta: VxVec2 },
+	PixelDelta { delta: VxVec2 },
+}
+impl From<WinitMouseScrollDelta> for VxMouseWheelDelta {
+	#[inline]
+	fn from(value: WinitMouseScrollDelta) -> Self {
+		match value {
+			WinitMouseScrollDelta::LineDelta(x, y) => Self::LineDelta { delta: VxVec2::new(x, y) },
+			WinitMouseScrollDelta::PixelDelta(delta) => Self::PixelDelta { delta: VxVec2::new(delta.x as f32, delta.y as f32) },
+		}
 	}
 }

@@ -383,6 +383,7 @@ impl From<[u32; 2]> for VxSize {
 
 //実装ブロック
 impl VxSize {
+	pub const MAX: Self = Self::new(f32::MAX, f32::MAX);
 	//constructs
 	//From実装以外にも一応実装
 	#[inline]

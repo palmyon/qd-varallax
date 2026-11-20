@@ -1,7 +1,6 @@
 use qd_varallax_macro::{VxWidgetImpl, VxWidgetTextImpl};
 use qd_varallax_core::{
-	abstracts::prelude::*,
-	core::prelude::*,
+	abstracts::prelude::*, core::prelude::*, types::prelude::*,
 };
 
 #[derive(Clone, Debug)]
@@ -104,20 +103,28 @@ pub struct VxTextWidget {
 	context: VxWidgetContext,
 	#[attr_text(component)]
 	text_component: VxTextWidgetComponent,
+
+	text_bounding_rect: VxRect,
 }
 
 impl VxWidget for VxTextWidget {
-	fn size_hint(&mut self, creator: &mut VxBoundingRectCreator) -> VxSizeHint {
+	fn size_constraints(&mut self, creator: &mut VxBoundingRectCreator) -> VxLayoutSizeConstraints {
 		if self.need_update_text_bounding_rect() {
 			self.set_block_dirty(true);
-			let bounding_rect = creator.create_text_bounding_rect(&self.text_component.text(), self.text_component.font());
-			self.context_mut().set_bounding_rect(bounding_rect);
-			self.updated_text_bounding_rect();
+			let rect = creator.create_text_bounding_rect(self.text(), self.font());
+			self.context_mut().set_bounding_rect(rect);
+			self.text_bounding_rect = rect;
 			self.set_block_dirty(false);
+			self.updated_text_bounding_rect();
 		}
-		VxSizeHint::Content(self.bounding_rect().size())
+		VxLayoutSizeConstraints::new(
+			self.bounding_rect().size(),
+			self.bounding_rect().size(),
+			VxSize::MAX
+		)
 	}
 	fn paint(&mut self, painter: &mut qd_varallax_core::painter::painter::VxPainter, palette: &qd_varallax_core::types::style::VxColorPalette) {
+		painter.push_transform(VxTransform::from_translation(self.text_bounding_rect.pos()));
 		painter.draw_text(
 			&self.text_component.text(),
 			self.text_component.font(),
@@ -126,6 +133,7 @@ impl VxWidget for VxTextWidget {
 			self.text_component.outline_width(),
 			self.text_component.blur_radius(),
 		);
+		painter.pop_transform();
 	}
 }
 
@@ -139,6 +147,7 @@ impl VxTextWidget {
 				0.0,
 				0.0
 			),
+			text_bounding_rect: VxRect::default()
 		}
 	}
 }

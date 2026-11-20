@@ -12,8 +12,12 @@ pub struct VxImmediateAreaWidget {
 }
 
 impl VxWidget for VxImmediateAreaWidget {
-	fn size_hint(&mut self, _: &mut VxBoundingRectCreator) -> VxSizeHint {
-		VxSizeHint::Content(VxSize::from_i32(1, 1))
+	fn size_constraints(&mut self, _: &mut VxBoundingRectCreator) -> VxLayoutSizeConstraints {
+		VxLayoutSizeConstraints::new(
+			VxSize::from_i32(1, 1),
+			VxSize::from_i32(300, 300),
+			VxSize::MAX
+		)
 	}
 	fn paint(&mut self, painter: &mut qd_varallax_core::painter::painter::VxPainter, palette: &VxColorPalette) {
 		let _ = painter;

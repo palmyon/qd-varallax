@@ -22,20 +22,17 @@ use crate::{
 		},
 	}, painter::tessellate::VxTessellator, types::{
 		color::VxColorU8, gen_vector::{
-			VxGenIndex, VxGenSlot, VxGenVector
+			VxGenIndex, VxGenIndexWrapper, VxGenSlot, VxGenVector
 		}, geometry::{
 			VxRect,
 			VxSize,
 			VxVec2
 		}, render_commands::{
-			VxDrawTextData, 
-			VxVertexContainer,
+			VxDrawTextData, VxShapeRenderBuffer,
 		}, texture::{
 			VxImage,
 			VxTexture
-		}, vertex::{
-			VxAbstractVertex, VxGlyphVertex, VxTextureVertex
-		},
+		}, vertex::VxAbstractVertex,
 	},
 };
 
@@ -196,7 +193,8 @@ impl VxFontSystem {
 		mtsdf_size: f32,
 		mut font_family: VxFontFamilyHash,
 		chars: &str,
-	) -> VxFontFamilyHash {
+	) -> (VxFontFamilyHash, bool) {
+		let mut is_texture_updated = false;
 		// フォントデータを特定、なければFALLBACKを使う
 		let font_data: &[u8] = {
 			if let Some(data) = self.fonts_data.get(&font_family) {
@@ -223,6 +221,10 @@ impl VxFontSystem {
 			.chars()
 			.filter(|c| !self.glyph_map.contains_key(&(font_family, *c)))
 			.collect();
+
+		if missings.is_empty() {
+			return (font_family, is_texture_updated);
+		}
 
 		// サイズを取得
 		let mut size_result = VxFontDataGenerator::create_text_bounding_size(
@@ -257,10 +259,11 @@ impl VxFontSystem {
 				);
 
 				Self::update_atlas_texture(gpu, wgpu_texture, rect, msdf_texture);
+				is_texture_updated = true;
 			}
 		}
 
-		font_family
+		(font_family, is_texture_updated)
 	}
 
 	fn create_new_atlas(
@@ -422,84 +425,58 @@ impl VxFontSystem {
 		});
 	}
 
-	pub(crate) fn generate_text_vertices(
+	pub(crate) fn generate_glyph_vertex_new(
 		&mut self,
 		gpu: &VxGpuResource,
-		mut data: Vec<VxDrawTextData>,
-	) -> Vec<VxVertexContainer<VxGlyphVertex>> {
-		let total_bytes: usize = data.iter().map(|cmd| cmd.text.len()).sum();
-		let mut all_array = Vec::with_capacity(total_bytes);
+		data: &VxDrawTextData,
+		buffer: &mut VxShapeRenderBuffer,
+	) {
+		let family = data.font.family();
+		let (resolved_family, is_texture_updated) = self.ensure_glyphs(gpu, Self::MTSDF_SIZE, family, &data.text);
+		
+		let vertical_metrics = self.vertical_metrics.get(&resolved_family)
+			.expect("VxFontSystem> CriticalError: Font metrics must exist for resolved font family.");
 
-		for cmd in data.drain(..) {
-			let cmd_family = cmd.font.family();
+		let line_height = vertical_metrics.create_line_height();
+		let scale = data.font.pixel_size() / Self::MTSDF_SIZE;
+		let mut cursor = VxVec2::default();
 
-			let resolved_family = self.ensure_glyphs(gpu, Self::MTSDF_SIZE, cmd_family, &cmd.text);
-
-			let font_size = cmd.font.pixel_size();
-			let vertical_metrics = self.vertical_metrics.get(&resolved_family).expect(
-				"VxFontSystem> CriticalError: Font metrics must exist for resoalved font family.",
-			);
-			let line_height = vertical_metrics.create_line_height();
-			let scale = font_size / Self::MTSDF_SIZE;
-			let mut cursor = VxVec2::default();
-
-			for ch in cmd.text.chars() {
-				let Some((atlas_and_texture_id, glyph_info)) = self.glyph_map.get(&(resolved_family, ch)) else { continue; };
-
-				if ch == '\n' {
-					cursor.set_x(0.0);
-					cursor.set_y(
-						cursor.y() + (line_height * scale)
-					);
-					continue;
-				}
-
-				let x = cursor.x() + (glyph_info.bearing_x * scale);
-				let y = cursor.y() - (glyph_info.bearing_y * scale);
-				let w = glyph_info.atlas_rect.width() * scale;
-				let h = glyph_info.atlas_rect.height() * scale;
-
-				let (mut verts, indices) = VxTessellator::tessellate_text(
-					VxRect::new(x, y, w, h),
-					cmd.color,
-					glyph_info.uv_rect,
-					atlas_and_texture_id.index as i32,
-					cmd.outline_color,
-					cmd.outline_width,
-					cmd.blur_radius,
-				);
-
-				verts.iter_mut().for_each(|v| {
-					let pos = cmd.matrix.transform_point(v.to_vec2());
-					v.set_pos_vec2(pos);
-				});
-
-				let mut container = VxVertexContainer::new(
-					verts.to_vec(), indices.to_vec()
-				);
-				container.set_z_value(cmd.z_value());
-
-				all_array.push(container);
-
-				cursor.set_x(
-					cursor.x() + (glyph_info.advance * scale)
-				);
+		for ch in data.text.chars() {
+			let Some((atlas_id, glyph_info)) = self.glyph_map.get(&(resolved_family, ch)) else { continue; };
+			
+			if ch == '\n' {
+				cursor.set_x(0.0);
+				cursor.set_y(cursor.y() + (line_height * scale));
+				continue;
 			}
+
+			let x = cursor.x() + (glyph_info.bearing_x * scale);
+			let y = cursor.y() + (glyph_info.bearing_y * scale);
+			let w = glyph_info.atlas_rect.width() * scale;
+			let h = glyph_info.atlas_rect.height() * scale;
+
+			let (mut verts, index) = VxTessellator::tessellate_text(
+				VxRect::new(x, y, w, h),
+				data.color,
+				glyph_info.uv_rect,
+				atlas_id.raw_index() as i32,
+				data.outline_color,
+				data.outline_width,
+				data.blur_radius
+			);
+			verts.iter_mut().for_each(|v| {
+				let pos = data.matrix.transform_point(v.to_vec2());
+				v.set_pos_vec2(pos);
+			});
+
+			buffer.add_shape(&verts, &index);
+
+			cursor.set_x(cursor.x() + (glyph_info.advance * scale));
 		}
 
-		self.update_bind_group(gpu);
-
-		all_array
-	}
-
-	pub(crate) fn debug_atlas(&self, raw_atlas_index: i32) -> VxVertexContainer<VxTextureVertex> {
-		let (vert, index) = VxTessellator::tessellate_texture(
-			VxRect::from_u32(0, 0, 2048, 2048),
-			0xFFFFFF.into(),
-			VxRect::from_i32(0, 0, 1, 1),
-			raw_atlas_index
-		);
-		VxVertexContainer::new(vert.to_vec(), index.to_vec())
+		if is_texture_updated {
+			self.update_bind_group(gpu);
+		}
 	}
 
 	pub(crate) fn create_text_bounding_rect(&mut self, gpu: &VxGpuResource, font: VxFont, text: &str) -> VxRect {

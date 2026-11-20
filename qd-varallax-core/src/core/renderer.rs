@@ -5,11 +5,22 @@ use crate::{
 	core::{
 		gpu::VxGpuResource,
 		resource::VxAppResource
-	}, types::{
+	},
+	types::{
 		render_commands::{
-			VxDrawLine, VxDrawLineContainer, VxRenderMode, VxRenderModuleId, VxVertexContainer
-		}, transform::VxMatrix4x4, vertex::{
-			VxAbstractVertex, VxSdfVertex, VxGlyphVertex, VxTextureVertex, VxVertex
+			VxDrawLine,
+			VxDrawLineContainer,
+			VxRenderMode,
+			VxRenderModuleId,
+			VxShapeRenderBuffer
+		},
+		transform::VxMatrix4x4,
+		vertex::{
+			VxAbstractVertex,
+			VxGlyphVertex,
+			VxSdfVertex,
+			VxTextureVertex,
+			VxVertex
 		}
 	}
 };
@@ -421,93 +432,59 @@ impl VxRenderer {
 		}
 	}
 
-	pub fn set_vertices<T: VxAbstractVertex>(
+	pub fn set_vertices(
 		&mut self,
 		gpu: &VxGpuResource,
 		render_mode: VxRenderMode,
-		vertices_container: Vec<VxVertexContainer<T>>,
+		module_id: VxRenderModuleId,
+		buffer: &mut VxShapeRenderBuffer,
 	) {
 		let lines = match render_mode {
 			VxRenderMode::Retained => &mut self.retained_draw_lines,
 			VxRenderMode::Immediate => &mut self.immediate_draw_lines,
 		};
-		let Some(module) = self.modules.get_mut(&T::MODULE_ID) else { return; };
-		Self::write_data_to_buffer(
-			gpu,
-			module,
-			render_mode,
-			vertices_container,
-			lines
-		);
+		let Some(module) = self.modules.get_mut(&module_id) else { return; };
+
+		Self::write_data_to_buffer(gpu, module, render_mode, lines, buffer);
 	}
 
-	fn write_data_to_buffer<T: VxAbstractVertex>(
+	fn write_data_to_buffer(
 		gpu: &VxGpuResource,
 		module: &mut VxRenderModule,
 		render_mode: VxRenderMode,
-		mut vertex_container: Vec<VxVertexContainer<T>>,
 		draw_lines: &mut VxDrawLineContainer,
+		buffer: &mut VxShapeRenderBuffer,
 	) {
-		if vertex_container.is_empty() {
+		if buffer.is_empty() {
+			buffer.clear();
 			return;
 		}
 
-		let mut total_vert_len = 0;
-		let mut total_index_len = 0;
-		for container in &vertex_container {
-			total_vert_len += container.verts.len();
-			total_index_len += container.index.len();
-		}
+		buffer.commands_mut().sort_by_key(|command| command.z_value());
+		draw_lines.reserve(buffer.commands().len());
 
-		let mut all_vertices: Vec<T> = Vec::with_capacity(total_vert_len);
-		let mut all_index: Vec<u32> = Vec::with_capacity(total_index_len);
-		draw_lines.reserve(vertex_container.len());
-
-		let mut current_vertex_offset = 0u32;
-
-		vertex_container.sort_by_key(|c| c.z_value());
-
-		for mut container in vertex_container.drain(..) {
-			let mut verts = container.verts();
-			let len = verts.len() as u32;
-			let before_index_len = all_index.len() as u32;
-			all_vertices.append(&mut verts);
-
-			all_index.extend(
-				container.index()
-					.iter()
-					.map(|&i| i + current_vertex_offset)
-			);
-
-			current_vertex_offset += len;
-
+		for command in buffer.commands_mut().drain(..) {
 			let draw_line = VxDrawLine::new(
-				T::MODULE_ID,
-				before_index_len,
-				all_index.len() as u32 - before_index_len,
-				container.z_value(),
-				render_mode,
+				module.module_id,
+				command.index_len_offset() as u32,
+				command.index_count() as u32,
+				command.z_value(),
+				render_mode
 			);
 			draw_lines.push(draw_line);
 		}
 
-		let vert_data: &[u8] = bytemuck::cast_slice(&all_vertices);
-		let index_data: &[u8] = bytemuck::cast_slice(&all_index);
-
-		// buffer size check
-		let vertex_data_size = (all_vertices.len() * std::mem::size_of::<T>()) as u64;
-		module.check_and_update_vertex_buffer(gpu, render_mode, vertex_data_size);
-
-		let index_data_size = (all_index.len() * 4) as u64;
-		module.check_and_update_index_buffer(gpu, render_mode, index_data_size);
-
-		let (vertex_buffer, index_buffer) = match render_mode {
+		module.check_and_update_vertex_buffer(gpu, render_mode, buffer.vertex_buffer().len() as u64);
+		module.check_and_update_index_buffer(gpu, render_mode, (buffer.index_buffer().len() * std::mem::size_of::<u32>()) as u64);
+	
+		let (wgpu_vertex_buffer, wgpu_index_buffer) = match render_mode {
 			VxRenderMode::Retained => (&module.retained_vertex_buffer, &module.retained_index_buffer),
 			VxRenderMode::Immediate => (&module.immediate_vertex_buffer, &module.immediate_index_buffer)
 		};
 
-		// write data to buffer
-		gpu.queue.write_buffer(vertex_buffer, 0, vert_data);
-		gpu.queue.write_buffer(index_buffer, 0, index_data);
+		gpu.queue.write_buffer(wgpu_vertex_buffer, 0, buffer.vertex_buffer());
+		gpu.queue.write_buffer(wgpu_index_buffer, 0, bytemuck::cast_slice(buffer.index_buffer()));
+
+		buffer.clear();
 	}
 }

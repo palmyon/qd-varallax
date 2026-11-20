@@ -141,11 +141,11 @@ impl<T> VxSignalState<T> {
 	}
 }
 
-pub struct VxSignal<Sender: ?Sized, M: 'static, P: VxSignalPolicy = VxLocalSignalPolicy> {
+pub struct VxSignalContext<Sender: ?Sized, M: 'static, P: VxSignalPolicy = VxLocalSignalPolicy> {
 	state: P::VxSignalContainer<VxSignalState<P::VxSignalHandler<P::FnClosure<Sender, M>>>>,
 	_marker: PhantomData<P>,
 }
-impl<Sender: ?Sized, M: 'static, S: VxSignalPolicy> Clone for VxSignal<Sender, M, S> {
+impl<Sender: ?Sized, M: 'static, S: VxSignalPolicy> Clone for VxSignalContext<Sender, M, S> {
 	#[inline]
 	fn clone(&self) -> Self {
 		Self {
@@ -154,7 +154,7 @@ impl<Sender: ?Sized, M: 'static, S: VxSignalPolicy> Clone for VxSignal<Sender, M
 		}
 	}
 }
-impl<Sender: ?Sized, M: 'static, S: VxSignalPolicy> VxSignal<Sender, M, S> {
+impl<Sender: ?Sized, M: 'static, S: VxSignalPolicy> VxSignalContext<Sender, M, S> {
 	#[inline]
 	pub fn new() -> Self {
 		Self {
@@ -164,7 +164,6 @@ impl<Sender: ?Sized, M: 'static, S: VxSignalPolicy> VxSignal<Sender, M, S> {
 	}
 	#[inline(always)]
 	pub fn emit(&self, sender: &mut Sender, msg: &M) {
-		// LLVMを信じて定数分岐
 		if S::TAKE_SNAPSHOT {
 			let snapshot = S::with_mut(&self.state, |v| {
 				if !v.enabled {
@@ -259,7 +258,7 @@ impl<Sender: ?Sized, M: 'static, S: VxSignalPolicy> VxSignal<Sender, M, S> {
 macro_rules! vx_signal {
 	($vis:vis struct $name:ident >> $msg:ty) => {
 		$vis struct $name<Sender: ?Sized> {
-			inner: $crate::core::signal::VxSignal<Sender, $msg>,
+			inner: $crate::core::signal::VxSignalContext<Sender, $msg>,
 		}
 
 		impl<Sender: ?Sized> Clone for $name<Sender> {
@@ -361,7 +360,7 @@ macro_rules! signal_functions {
 		#[inline]
 		pub fn new() -> Self {
 			Self {
-				inner: $crate::core::signal::VxSignal::new(),
+				inner: $crate::core::signal::VxSignalContext::new(),
 			}
 		}
 		#[inline]
