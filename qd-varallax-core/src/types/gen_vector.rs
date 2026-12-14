@@ -6,7 +6,7 @@ pub struct VxGenIndex {
 	pub(crate) generation: u64,
 }
 
-pub trait VxGenIndexWrapper: Clone + Copy + Hash + Eq {
+pub trait VxGenIndexWrapper: Clone + Copy + Hash + Eq + PartialEq {
 	fn new_invalid() -> Self;
 	fn is_valid(&self) -> bool;
 	fn as_gen_index(&self) -> VxGenIndex;

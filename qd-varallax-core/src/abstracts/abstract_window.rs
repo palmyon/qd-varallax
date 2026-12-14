@@ -27,7 +27,7 @@ use crate::{
 			VxEvent,
 			VxEventResult,
 			VxKeyEvent,
-			VxMouseEvent,
+			VxWidgetMouseEvent,
 			VxWindowEvent
 		},
 		geometry::VxSize,
@@ -339,19 +339,19 @@ pub trait VxWindow: VxWindowAccessor {
 		}
 	}
 
-	fn mouse_press_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_press_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.context_mut().as_mut()
 			.map_or(VxEventResult::Accept,	|ctx| ctx.scene.mouse_press_event(event))
 	}
-	fn mouse_release_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_release_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.context_mut().as_mut()
 			.map_or(VxEventResult::Accept,	|ctx| ctx.scene.mouse_release_event(event))
 	}
-	fn mouse_move_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_move_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.context_mut().as_mut()
 			.map_or(VxEventResult::Accept,	|ctx| ctx.scene.mouse_move_event(event))
 	}
-	fn mouse_wheel_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_wheel_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.context_mut().as_mut()
 			.map_or(VxEventResult::Accept,	|ctx| ctx.scene.mouse_wheel_event(event))
 	}

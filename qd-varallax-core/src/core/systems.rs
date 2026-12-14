@@ -430,7 +430,7 @@ impl VxFontSystem {
 		gpu: &VxGpuResource,
 		data: &VxDrawTextData,
 		buffer: &mut VxShapeRenderBuffer,
-	) {
+	) -> bool {
 		let family = data.font.family();
 		let (resolved_family, is_texture_updated) = self.ensure_glyphs(gpu, Self::MTSDF_SIZE, family, &data.text);
 		
@@ -474,9 +474,7 @@ impl VxFontSystem {
 			cursor.set_x(cursor.x() + (glyph_info.advance * scale));
 		}
 
-		if is_texture_updated {
-			self.update_bind_group(gpu);
-		}
+		is_texture_updated 
 	}
 
 	pub(crate) fn create_text_bounding_rect(&mut self, gpu: &VxGpuResource, font: VxFont, text: &str) -> VxRect {

@@ -127,7 +127,7 @@ impl VxSignalPolicy for VxQuickSignalPolicy {
 	}
 }
 
-pub(crate) struct VxSignalState<T> {
+struct VxSignalState<T> {
 	pub handler: VxGenVector<T>,
 	pub enabled: bool,
 }

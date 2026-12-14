@@ -5,10 +5,8 @@ pub use crate::types::{
 		VxColorName,
 	},
 	event::{
-		VxEvent,
 		VxEventResult,
-		VxKeyEvent,
-		VxMouseEvent,
+		VxWidgetMouseEvent,
 	},
 	gen_vector::{
 		VxGenIndex,
@@ -24,13 +22,8 @@ pub use crate::types::{
 	},
 	input::{
 		VxInputState,
-		VxKeyModifierState,
 		VxKey,
-		VxKeyState,
-		VxKeyboardState,
 		VxMouseButton,
-		VxMouseButtonState,
-		VxMouseState,
 	},
 	style::{
 		VxColorPalette,

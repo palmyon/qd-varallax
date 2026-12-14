@@ -264,6 +264,7 @@ pub(crate) struct VxRenderer {
 	modules: AHashMap<VxRenderModuleId, VxRenderModule>,
 	retained_draw_lines: VxDrawLineContainer,
 	immediate_draw_lines: VxDrawLineContainer,
+	draw_line_workspace: Vec<VxDrawLine>,
 }
 
 impl VxRenderer {
@@ -318,6 +319,7 @@ impl VxRenderer {
 			modules,
 			retained_draw_lines: VxDrawLineContainer::new(),
 			immediate_draw_lines: VxDrawLineContainer::new(),
+			draw_line_workspace: Vec::new(),
 		}
 	}
 
@@ -339,9 +341,7 @@ impl VxRenderer {
 		let retained_draw_lines = self.retained_draw_lines.draw_lines();
 		let immediate_draw_lines = self.immediate_draw_lines.draw_lines_take();
 
-		let mut all_draw_lines: Vec<_> = Vec::with_capacity(
-			retained_draw_lines.len() + immediate_draw_lines.len()
-		);
+		self.draw_line_workspace.reserve(retained_draw_lines.len() + immediate_draw_lines.len());
 
 		let retained_iter = retained_draw_lines.iter().copied();
 		let immediate_iter = immediate_draw_lines.into_iter();
@@ -352,7 +352,7 @@ impl VxRenderer {
 			r_key <= i_key
 		});
 
-		all_draw_lines.extend(merged_iter);
+		self.draw_line_workspace.extend(merged_iter);
 
 		{
 			let mut render_pass = encoder.begin_render_pass(
@@ -377,14 +377,14 @@ impl VxRenderer {
 
 			let mut current_lines: Option<VxDrawLine> = None;
 
-			for line in all_draw_lines.drain(..) {
+			for line in self.draw_line_workspace.drain(..) {
 				match current_lines {
 					Some(ref mut batch) if batch.module_id() == line.module_id()
 					&& batch.render_mode() == line.render_mode() => {
 						batch.set_index_count(batch.count() + line.count());
 					}
 					Some(batch) => {
-						self.exec_draw(res, &mut render_pass, batch.render_mode(), batch);
+						Self::exec_draw(res, &mut render_pass, &self.modules, batch.render_mode(), batch);
 						current_lines = Some(line);
 					}
 					None => {
@@ -393,15 +393,21 @@ impl VxRenderer {
 				}
 			}
 			if let Some(batch) = current_lines {
-				self.exec_draw(res, &mut render_pass, batch.render_mode(), batch);
+				Self::exec_draw(res, &mut render_pass, &self.modules, batch.render_mode(), batch);
 			}
 		}
 		res.gpu.queue.submit(Some(encoder.finish()));
 		frame.present();
 	}
 
-	fn exec_draw(&self, res: &VxAppResource, render_pass: &mut wgpu::RenderPass, render_mode: VxRenderMode, line: VxDrawLine) {
-		let Some(module) = self.modules.get(&line.module_id()) else { return; };
+	fn exec_draw(
+		res: &VxAppResource,
+		render_pass: &mut wgpu::RenderPass,
+		modules: &AHashMap<VxRenderModuleId, VxRenderModule>,
+		render_mode: VxRenderMode,
+		line: VxDrawLine
+	) {
+		let Some(module) = modules.get(&line.module_id()) else { return; };
 		render_pass.set_pipeline(&module.pipeline);
 		render_pass.set_bind_group(0, &module.projection_bind_group, &[]);
 

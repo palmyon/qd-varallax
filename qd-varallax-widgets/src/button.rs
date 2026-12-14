@@ -48,10 +48,10 @@ pub trait VxWidgetButtonExtensionExt: VxWidgetButtonExtension {
 	#[inline]
 	fn set_clickable(&mut self, clickable: bool) { self.button_component_mut().set_clickable(clickable); }
 
-	fn handle_press_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn handle_press_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		if !self.is_enabled() || !self.is_clickable() { return VxEventResult::Ignore }
 		if let Some(button) = event.button() {
-			if button != VxMouseButton::Left { return VxEventResult::Ignore; }
+			if button != VxMouseButton::LeftButton { return VxEventResult::Ignore; }
 		}
 		self.set_pressed(true);
 		if !self.is_block_signal() {
@@ -61,10 +61,10 @@ pub trait VxWidgetButtonExtensionExt: VxWidgetButtonExtension {
 		VxEventResult::Accept
 	}
 
-	fn handle_release_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn handle_release_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		if !self.is_enabled() || !self.is_clickable() { return VxEventResult::Ignore }
 		if let Some(button) = event.button() {
-			if button != VxMouseButton::Left { return VxEventResult::Ignore; }
+			if button != VxMouseButton::LeftButton { return VxEventResult::Ignore; }
 		}
 		if !self.is_block_signal() {
 			self.button_signals().released.clone().emit(self, &event.pos());
@@ -82,7 +82,7 @@ pub trait VxWidgetButtonExtensionExt: VxWidgetButtonExtension {
 		}
 	}
 
-	fn handle_enter_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn handle_enter_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		if !self.is_enabled() { return VxEventResult::Ignore }
 		self.set_hovered(true);
 		self.set_dirty(VxDirtyFlag::REPAINT);
@@ -92,7 +92,7 @@ pub trait VxWidgetButtonExtensionExt: VxWidgetButtonExtension {
 		VxEventResult::Accept
 	}
 
-	fn handle_leave_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn handle_leave_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		if !self.is_enabled() { return VxEventResult::Ignore }
 		self.set_hovered(false);
 		self.set_pressed(false);
@@ -103,7 +103,7 @@ pub trait VxWidgetButtonExtensionExt: VxWidgetButtonExtension {
 		VxEventResult::Accept
 	}
 
-	fn handle_move_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn handle_move_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		if !self.is_enabled() || self.optimize_signal() || self.is_block_signal() {
 			return VxEventResult::Ignore
 		}
@@ -191,19 +191,19 @@ impl VxWidget for VxButtonWidget {
 		painter.pop_transform();
 	}
 
-	fn mouse_enter_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_enter_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.handle_enter_event(event)
 	}
-	fn mouse_leave_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_leave_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.handle_leave_event(event)
 	}
-	fn mouse_press_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_press_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.handle_press_event(event)
 	}
-	fn mouse_release_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_release_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.handle_release_event(event)
 	}
-	fn mouse_move_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_move_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		self.handle_move_event(event)
 	}
 }

@@ -37,7 +37,7 @@ impl<'a> VxImmediateContext<'a> {
 
 		let mut clicked = false;
 		if is_hovered {
-			if let Some(state) = self.input.mouse().buttons().get(&VxMouseButton::Left) {
+			if let Some(state) = self.input.mouse().buttons().get(&VxMouseButton::LeftButton) {
 				if state.is_released() {
 					clicked = true;
 				}

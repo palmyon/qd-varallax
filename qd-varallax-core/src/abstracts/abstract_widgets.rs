@@ -4,12 +4,12 @@ use derive_more::Debug;
 
 use crate::{
 	abstracts::abstract_layouts::{VxBoundingRectCreator, VxBoxLayout, VxLayoutSizeConstraints, VxLayoutSizePolicy, VxSizePolicy}, core::{
-		gpu::VxGpuResource, scene::VxHbvhAffiliation, systems::VxTextureSystem,
+		bvh_index::VxHbvhAffiliationNew, gpu::VxGpuResource, scene::VxHbvhAffiliation, systems::VxTextureSystem,
 	}, painter::painter::VxPainter, types::{
 		event::{
 			VxEventResult,
 			VxKeyEvent,
-			VxMouseEvent
+			VxWidgetMouseEvent
 		}, gen_vector::{
 			VxGenIndex, VxGenIndexWrapper
 		}, geometry::{
@@ -222,7 +222,6 @@ pub struct VxWidgetFlagContext {
 	block_dirty: bool,
 	block_signal: bool,
 	is_enabled: bool,
-	hbvh_hierarchy: VxHbvhHierarchy,
 	update_mode: VxRenderMode,
 }
 impl VxWidgetFlagContext {
@@ -232,7 +231,6 @@ impl VxWidgetFlagContext {
 			block_dirty: false,
 			block_signal: false,
 			is_enabled: true,
-			hbvh_hierarchy: VxHbvhHierarchy::Flat,
 			update_mode: VxRenderMode::Retained,
 		}
 	}
@@ -245,8 +243,6 @@ impl VxWidgetFlagContext {
 	#[inline]
 	pub const fn is_enabled(&self) -> bool { self.is_enabled }
 	#[inline]
-	pub const fn hbvh_hierarchy(&self) -> VxHbvhHierarchy { self.hbvh_hierarchy }
-	#[inline]
 	pub const fn update_mode(&self) -> VxRenderMode { self.update_mode }
 	#[inline]
 	pub const fn set_visible(&mut self, visible: bool) { self.visible = visible; }
@@ -257,8 +253,6 @@ impl VxWidgetFlagContext {
 	#[inline]
 	pub const fn set_enabled(&mut self, enabled: bool) { self.is_enabled = enabled; }
 	#[inline]
-	pub const fn set_hbvh_hierarchy(&mut self, hierarchy: VxHbvhHierarchy) { self.hbvh_hierarchy = hierarchy; }
-	#[inline]
 	pub const fn set_update_mode(&mut self, mode: VxRenderMode) { self.update_mode = mode; }
 }
 
@@ -268,9 +262,9 @@ pub struct VxWidgetContext {
 	parent: Option<VxWidgetId>,
 	children: Vec<VxWidgetId>,
 	children_widgets: Vec<Box<dyn VxWidget>>,
-	hbvh_affiliation: VxHbvhAffiliation<VxWidgetId>,
 	geometry: VxWidgetGeometryContext,
 	flags: VxWidgetFlagContext,
+	hbvh: VxWidgetHbvhContext,
 	dirty_command_sender: Option<VxDirtyCommandSender>,
 
 	size_policy: VxLayoutSizePolicy,
@@ -283,9 +277,9 @@ impl VxWidgetContext {
 			parent,
 			children: Vec::new(),
 			children_widgets: Vec::new(),
-			hbvh_affiliation: VxHbvhAffiliation::Flat,
 			geometry: VxWidgetGeometryContext::new(),
 			flags: VxWidgetFlagContext::new(),
+			hbvh: 2VxWidgetHbvhContext::new(),
 			dirty_command_sender: None,
 			size_policy: VxLayoutSizePolicy::new(VxSizePolicy::Preferred, VxSizePolicy::Preferred)
 		}
@@ -300,7 +294,7 @@ impl VxWidgetContext {
 	#[inline]
 	pub const fn children_widgets(&self) -> &Vec<Box<dyn VxWidget>> { &self.children_widgets }
 	#[inline]
-	pub const fn hbvh_affiliation(&self) -> VxHbvhAffiliation<VxWidgetId> { self.hbvh_affiliation }
+	pub const fn hbvh_affiliation(&self) -> VxHbvhAffiliationNew<VxWidgetId> { self.hbvh.affiliation() }
 	#[inline]
 	pub const fn geometry_context(&self) -> &VxWidgetGeometryContext { &self.geometry }
 	#[inline]
@@ -386,7 +380,7 @@ impl VxWidgetContext {
 	}
 	pub fn set_local_center_pivot(&mut self, pivot: VxVec2) {
 		if self.local_center_pivot() == pivot { return; }
-		self.geometry.local_transform().set_center_pivot(pivot);
+		self.geometry.local_transform().set_pivot(pivot);
 		self.set_dirty(VxDirtyFlag::CenterPivotChanged);
 	}
 	pub(crate) fn set_absolute_transform(&mut self, transform: VxTransform) {
@@ -407,7 +401,7 @@ impl VxWidgetContext {
 	}
 	pub(crate) fn set_absolute_center_pivot(&mut self, pivot: VxVec2) {
 		if self.absolute_center_pivot() == pivot { return; }
-		self.geometry.absolute_transform().set_center_pivot(pivot);
+		self.geometry.absolute_transform().set_pivot(pivot);
 	}
 	pub fn set_z_value(&mut self, z: i32) {
 		if self.z_value() == z { return; }
@@ -434,7 +428,7 @@ impl VxWidgetContext {
 	#[inline]
 	pub const fn is_enabled(&self) -> bool { self.flags.is_enabled() }
 	#[inline]
-	pub const fn hbvh_hierarchy(&self) -> VxHbvhHierarchy { self.flags.hbvh_hierarchy() }
+	pub const fn hbvh_hierarchy(&self) -> VxHbvhHierarchy { self.hbvh.hierarchy() }
 	#[inline]
 	pub const fn update_mode(&self) -> VxRenderMode { self.flags.update_mode() }
 	#[inline]
@@ -545,42 +539,42 @@ pub trait VxWidget: VxWidgetAccessor {
 	fn as_text_input_mut(&mut self) -> Option<&mut dyn VxTextInputWidget> { None }
 
 
-	fn mouse_press_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_press_event(&mut self, event: VxWidgetMouseEvent) -> VxEventResult {
 		let _ = event;
 		VxEventResult::Ignore
 	}
 
-	fn mouse_release_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_release_event(&mut self, event: VxWidgetMouseEvent) -> VxEventResult {
 		let _ = event;
 		VxEventResult::Ignore
 	}
 
-	fn mouse_enter_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_enter_event(&mut self, event: VxWidgetMouseEvent) -> VxEventResult {
 		let _ = event;
 		VxEventResult::Ignore
 	}
 
-	fn mouse_leave_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_leave_event(&mut self, event: VxWidgetMouseEvent) -> VxEventResult {
 		let _ = event;
 		VxEventResult::Ignore
 	}
 
-	fn mouse_move_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_move_event(&mut self, event: VxWidgetMouseEvent) -> VxEventResult {
 		let _ = event;
 		VxEventResult::Ignore
 	}
 
-	fn mouse_wheel_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_wheel_event(&mut self, event: VxWidgetMouseEvent) -> VxEventResult {
 		let _ = event;
 		VxEventResult::Ignore
 	}
 
-	fn key_press_event(&mut self, event: &VxKeyEvent) -> VxEventResult {
+	fn key_press_event(&mut self, event: VxKeyEvent) -> VxEventResult {
 		let _ = event;
 		VxEventResult::Ignore
 	}
 
-	fn key_release_event(&mut self, event: &VxKeyEvent) -> VxEventResult {
+	fn key_release_event(&mut self, event: VxKeyEvent) -> VxEventResult {
 		let _ = event;
 		VxEventResult::Ignore
 	}

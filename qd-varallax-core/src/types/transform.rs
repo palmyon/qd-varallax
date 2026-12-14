@@ -239,29 +239,31 @@ impl VxMatrix3x3 {
 			]
 		}
 	}
+
 	pub fn from_transform(transform: VxTransform) -> Self {
 		let (sin, cos) = transform.rotation().to_radians().sin_cos();
-		let x = transform.pos().x();
-		let y = transform.pos().y();
-		let sx = transform.scale().width();
-		let sy = transform.scale().height();
-		let px = transform.pivot().x() * transform.size().width() * sx;
-		let py = transform.pivot().y() * transform.size().height() * sy;
+		let (pos_x, pos_y) = transform.pos().to_tuple();
+		let (scale_x, scale_y) = transform.scale().to_tuple();
+		let (pivot_x, pivot_y) = transform.pivot().to_tuple();
+		let (shear_x, shear_y) = transform.shear().to_tuple();
 
-		let m00 = cos * sx;
-		let m01 = -sin * sy;
-		let m10 = sin * sx;
-		let m11 = cos * sy;
+		let m00 = (cos - sin * shear_y) * scale_x;
+		let m01 = (cos * shear_x - sin) * scale_y;
+		let m10 = (sin + cos * shear_y) * scale_x;
+		let m11 = (sin * shear_y + cos) * scale_y;
 
-		let m02 = x - (m00 * px + m01 * py);
-		let m12 = y - (m10 * px + m11 * py);
-		
-		Self::new([
-			[m00, m01, m02],
-			[m10, m11, m12],
-			[0.0, 0.0, 1.0],
-		])
+		let m02 = pos_x - (m00 * pivot_x + m01 * pivot_y);
+		let m12 = pos_y - (m10 * pivot_x + m11 * pivot_y);
+
+		Self {
+			matrix: [
+				[m00, m01, m02],
+				[m10, m11, m12],
+				[0.0, 0.0, 1.0],
+			]
+		}
 	}
+
 	#[inline]
 	pub fn transform_point(&self, point: VxVec2) -> VxVec2 {
 		let x = point.x();
@@ -338,10 +340,10 @@ impl VxMatrix4x4 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VxTransform {
 	pos: VxVec2,
-	size: VxSize,
 	scale: VxSize,
 	rotation: VxAngle,
 	pivot: VxVec2,
+	shear: VxVec2,
 }
 
 impl Default for VxTransform {
@@ -349,9 +351,9 @@ impl Default for VxTransform {
 	fn default() -> Self {
 		Self::new(
 			VxVec2::default(),
-			VxSize::new(0.0, 0.0),
 			VxSize::new(1.0, 1.0),
 			VxAngle::default(),
+			VxVec2::default(),
 			VxVec2::default(),
 		)
 	}
@@ -360,19 +362,13 @@ impl Default for VxTransform {
 
 impl VxTransform {
 	#[inline]
-	pub const fn new(
-		pos: VxVec2,
-		size: VxSize,
-		scale: VxSize,
-		rotation: VxAngle,
-		pivot: VxVec2
-	) -> Self {
+	pub const fn new(pos: VxVec2, scale: VxSize, rotation: VxAngle, pivot: VxVec2, shear: VxVec2) -> Self {
 		Self{
 			pos,
-			size,
 			scale,
 			rotation,
-			pivot
+			pivot,
+			shear,
 		}
 	}
 	#[inline]
@@ -380,35 +376,6 @@ impl VxTransform {
 		let mut transform = Self::default();
 		transform.set_pos(translation);
 		transform
-	}
-
-	// getters
-	#[inline]
-	pub const fn pos(self) -> VxVec2 { self.pos }
-	#[inline]
-	pub const fn size(self) -> VxSize { self.size }
-	#[inline]
-	pub const fn scale(self) -> VxSize { self.scale }
-	#[inline]
-	pub const fn rotation(self) -> VxAngle { self.rotation }
-	#[inline]
-	pub const fn pivot(self) -> VxVec2 { self.pivot }
-
-	#[inline]
-	pub const fn set_pos(&mut self, pos: VxVec2) {
-		self.pos = pos;
-	}
-	#[inline]
-	pub const fn set_size(&mut self, size: VxSize) {
-		self.size = size;
-	}
-	#[inline]
-	pub const fn set_scale(&mut self, scale: VxSize) {
-		self.scale = scale;
-	}
-	#[inline]
-	pub const fn set_rotation(&mut self, rotation: VxAngle) {
-		self.rotation = rotation;
 	}
 
 	#[inline]
@@ -426,8 +393,28 @@ impl VxTransform {
 	pub fn rotate(&mut self, rotation: VxAngle) {
 		self.rotation += rotation;
 	}
+}
+
+impl VxTransform {
 	#[inline]
-	pub const fn set_center_pivot(&mut self, pivot: VxVec2) {
-		self.pivot = pivot;
-	}
+	pub const fn pos(&self) -> VxVec2 { self.pos }
+	#[inline]
+	pub const fn scale(&self) -> VxSize { self.scale }
+	#[inline]
+	pub const fn rotation(&self) -> VxAngle { self.rotation }
+	#[inline]
+	pub const fn pivot(&self) -> VxVec2 { self.pivot }
+	#[inline]
+	pub const fn shear(&self) -> VxVec2 { self.shear }
+
+	#[inline]
+	pub const fn set_pos(&mut self, pos: VxVec2) { self.pos = pos; }
+	#[inline]
+	pub const fn set_scale(&mut self, scale: VxSize) { self.scale = scale; }
+	#[inline]
+	pub const fn set_rotation(&mut self, rotation: VxAngle) { self.rotation = rotation; }
+	#[inline]
+	pub const fn set_pivot(&mut self, pivot: VxVec2) { self.pivot = pivot; }
+	#[inline]
+	pub const fn set_shear(&mut self, shear: VxVec2) { self.shear = shear; }
 }

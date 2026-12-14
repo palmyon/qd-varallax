@@ -8,12 +8,10 @@ use crate::{
 			VxBoundingRectCreator, VxLayoutResolver
 		}, abstract_widgets::*,
 	}, core::{
-		resource::VxAppResource, spatial_index::VxSpatialIndex
+		resource::VxAppResource, bvh_index::VxBvhIndex
 	}, painter::painter::VxPainter, types::{
 		event::{
-			VxEventResult,
-			VxKeyEvent,
-			VxMouseEvent
+			VxEventResult, VxKeyEvent, VxWidgetMouseEvent, VxWindowMouseEvent
 		}, gen_vector::{
 			VxGenIndexWrapper, VxGenVector
 		}, geometry::{
@@ -34,22 +32,22 @@ pub enum VxHbvhAffiliation<T> {
 }
 
 pub struct VxHbvh<T: VxGenIndexWrapper> {
-	pub flat: VxSpatialIndex<T>,
-	pub hierarchical: AHashMap<T, VxSpatialIndex<T>>,
+	pub flat: VxBvhIndex<T>,
+	pub hierarchical: AHashMap<T, VxBvhIndex<T>>,
 	pub need_update_index: AHashSet<VxHbvhAffiliation<T>>,
 }
 impl<T: VxGenIndexWrapper> VxHbvh<T> {
 	#[inline]
 	pub fn new() -> Self {
 		Self {
-			flat: VxSpatialIndex::new(),
+			flat: VxBvhIndex::new(),
 			hierarchical: AHashMap::new(),
 			need_update_index: AHashSet::new(),
 		}
 	}
 	#[inline]
 	pub fn add_hierarchical(&mut self, id: T) {
-		self.hierarchical.insert(id, VxSpatialIndex::new());
+		self.hierarchical.insert(id, VxBvhIndex::new());
 	}
 	#[inline]
 	pub fn traverse_flat(&self, pos: VxVec2) -> Vec<T> {
@@ -374,7 +372,7 @@ impl VxScene {
 		result
 	}
 
-	fn traverse_widget_at(&self, target_bvh: &VxSpatialIndex<VxWidgetId>, at: VxVec2) -> Option<VxWidgetId> {
+	fn traverse_widget_at(&self, target_bvh: &VxBvhIndex<VxWidgetId>, at: VxVec2) -> Option<VxWidgetId> {
 		let result_widgets = target_bvh.hit_test(at);
 
 		let traverse_result = result_widgets.into_iter()
@@ -435,25 +433,41 @@ impl VxScene {
 		VxEventResult::Ignore
 	}
 
-	pub fn mouse_press_event(&mut self, event: &VxMouseEvent)  -> VxEventResult {
-		let current_id = self.find_widget_at(event.absolute_pos());
+	pub fn mouse_press_event(&mut self, event: VxWindowMouseEvent)  -> VxEventResult {
+		let current_id = self.find_widget_at(event.pos());
 		self.select_container.set_selected_single(current_id);
 		self.send_event_to_widget(
 			current_id,
-			event,
-			|w, e | w.mouse_press_event(e)
+			&event,
+			|w, e | {
+				let widget_event = VxWidgetMouseEvent::new(
+					w.absolute_pos().to_local(e.pos()),
+					e.pos(),
+					e.mouse_button(),
+					e.key_modifiers()
+				);
+				w.mouse_press_event(widget_event)
+			}
 		)
 	}
-	pub fn mouse_release_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
-		let current_id = self.find_widget_at(event.absolute_pos());
+	pub fn mouse_release_event(&mut self, event: VxWindowMouseEvent) -> VxEventResult {
+		let current_id = self.find_widget_at(event.pos());
 		self.select_container.set_selected_single(current_id);
 		self.send_event_to_widget(
 			current_id,
-			event,
-			|w, e | w.mouse_release_event(e)
+			&event,
+			|w, e | {
+				let widget_event = VxWidgetMouseEvent::new(
+					w.absolute_pos().to_local(e.pos()),
+					e.pos(),
+					e.mouse_button(),
+					e.key_modifiers()
+				);
+				w.mouse_release_event(widget_event)
+			}
 		)
 	}
-	pub fn mouse_move_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	pub fn mouse_move_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		let new_hover_id = self.find_widget_at(event.absolute_pos());
 		let old_hover_id = self.select_container.hovered();
 
@@ -481,7 +495,7 @@ impl VxScene {
 			|w, e | w.mouse_move_event(e)
 		)
 	}
-	pub fn mouse_wheel_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	pub fn mouse_wheel_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		let current_id = self.find_widget_at(event.absolute_pos());
 		self.send_event_to_widget(
 			current_id,
@@ -502,7 +516,7 @@ impl VxScene {
 		self.send_event_to_widget(
 			current_id,
 			event,
-			|w, e | w.key_release_event(e)
+			|w, e | w.key_release_event(5e)
 		)
 	}
 
@@ -563,7 +577,7 @@ impl<'a> VxDirtyProcessContext<'a> {
 							}
 						}
 						VxHbvhHierarchy::Child => {
-							if let VxHbvhAffiliation::Hierarchical(hbvh_id) = before_parent.context().hbvh_affiliation() {
+							if let 43VxHbvhAffiliation::Hierarchical(hbvh_id) = before_parent.context().hbvh_affiliation() {
 								if let Some(bvh) = self.hbvh.hierarchical.get_mut(&hbvh_id) {
 									bvh.remove(target_id);
 								}
@@ -591,7 +605,7 @@ impl<'a> VxDirtyProcessContext<'a> {
 					match hierarchy {
 						VxHbvhHierarchy::Flat => widget.context_mut().set_hbvh_affiliation(VxHbvhAffiliation::Flat),
 						VxHbvhHierarchy::Parent => {
-							self.hbvh.hierarchical.insert(target_id, VxSpatialIndex::new());
+							self.hbvh.hierarchical.insert(target_id, VxBvhIndex::new());
 							widget.context_mut().set_hbvh_affiliation(VxHbvhAffiliation::Flat);
 						}
 						VxHbvhHierarchy::Child => {} // 自らChildに変更はどういうことなん？
@@ -747,7 +761,7 @@ impl<'a> VxDirtyProcessContext<'a> {
 			}
 			VxDirtyFlag::CenterPivotChanged => {
 				self.process_for_each_ancestor(target_id, |w| {
-					total_transform.set_center_pivot(total_transform.pivot() + w.local_center_pivot())
+					total_transform.set_pivot(total_transform.pivot() + w.local_center_pivot())
 				});
 			}
 			VxDirtyFlag::TransformChanged => {
@@ -755,7 +769,7 @@ impl<'a> VxDirtyProcessContext<'a> {
 					total_transform.translate(w.local_pos());
 					total_transform.rotate(w.local_rotation());
 					total_transform.scale_by(w.local_scale());
-					total_transform.set_center_pivot(total_transform.pivot() + w.local_center_pivot());
+					total_transform.set_pivot(total_transform.pivot() + w.local_center_pivot());
 				});
 			}
 			_ => {}

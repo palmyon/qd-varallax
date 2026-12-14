@@ -70,9 +70,7 @@ impl From<[u32; 2]> for VxVec2 {
 }
 
 
-//実装ブロック
 impl VxVec2 {
-	//constructors
 	#[inline]
 	pub const fn new(x: f32, y: f32) -> Self { Self { x, y } }
 	#[inline]
@@ -90,30 +88,29 @@ impl VxVec2 {
 		}
 	}
 	
-	//getters
 	#[inline]
-	pub fn x(&self) -> f32 { self.x }
+	pub const fn x(&self) -> f32 { self.x }
 	#[inline]
-	pub fn y(&self) -> f32 { self.y }
+	pub const fn y(&self) -> f32 { self.y }
 	#[inline]
-	pub fn x_i32(&self) -> i32 { self.x as i32 }
+	pub const fn x_i32(&self) -> i32 { self.x as i32 }
 	#[inline]
-	pub fn y_i32(&self) -> i32 { self.y as i32 }
+	pub const fn y_i32(&self) -> i32 { self.y as i32 }
 	#[inline]
-	pub fn x_u32(&self) -> u32 { self.x as u32 }
+	pub const fn x_u32(&self) -> u32 { self.x as u32 }
 	#[inline]
-	pub fn y_u32(&self) -> u32 { self.y as u32 }
+	pub const fn y_u32(&self) -> u32 { self.y as u32 }
 	#[inline]
-	pub fn to_tuple(&self) -> (f32, f32) { (self.x(), self.y()) }
+	pub const fn to_tuple(&self) -> (f32, f32) { (self.x(), self.y()) }
 	#[inline]
-	pub fn to_tuple_i32(&self) -> (i32, i32) { (self.x_i32(), self.y_i32()) }
+	pub const fn to_tuple_i32(&self) -> (i32, i32) { (self.x_i32(), self.y_i32()) }
 	#[inline]
-	pub fn to_array(&self) -> [f32; 2] { [self.x(), self.y()] }
+	pub const fn to_array(&self) -> [f32; 2] { [self.x(), self.y()] }
 	#[inline]
-	pub fn to_array_i32(&self) -> [i32; 2] { [self.x_i32(), self.y_i32()] }
+	pub const fn to_array_i32(&self) -> [i32; 2] { [self.x_i32(), self.y_i32()] }
 
 	#[inline]
-	pub fn length_squared(self) -> f32 {
+	pub const fn length_squared(self) -> f32 {
 		self.x() * self.x() + self.y() * self.y()
 	}
 	#[inline]
@@ -146,49 +143,49 @@ impl VxVec2 {
 
 	//setters
 	#[inline]
-	pub fn set_x(&mut self, x: f32) { self.x = x; }
+	pub const fn set_x(&mut self, x: f32) { self.x = x; }
 	#[inline]
-	pub fn set_y(&mut self, y: f32) { self.y = y; }
+	pub const fn set_y(&mut self, y: f32) { self.y = y; }
 	#[inline]
-	pub fn with_x(mut self, x: f32) -> Self {
+	pub const fn with_x(mut self, x: f32) -> Self {
 		self.set_x(x);
 		self
 	}
 	#[inline]
-	pub fn with_y(mut self, y: f32) -> Self {
+	pub const fn with_y(mut self, y: f32) -> Self {
 		self.set_y(y);
 		self
 	}
 	#[inline]
-	pub fn set_x_i32(&mut self, x: i32) { self.set_x(x as f32); }
+	pub const fn set_x_i32(&mut self, x: i32) { self.set_x(x as f32); }
 	#[inline]
-	pub fn set_y_i32(&mut self, y: i32) { self.set_y(y as f32); }
+	pub const fn set_y_i32(&mut self, y: i32) { self.set_y(y as f32); }
 	#[inline]
-	pub fn with_x_i32(self, x: i32) -> Self { self.with_x(x as f32) }
+	pub const fn with_x_i32(self, x: i32) -> Self { self.with_x(x as f32) }
 	#[inline]
-	pub fn with_y_i32(self, y: i32) -> Self { self.with_y(y as f32) }
+	pub const fn with_y_i32(self, y: i32) -> Self { self.with_y(y as f32) }
 	#[inline]
-	pub fn set_vector(&mut self, x: f32, y: f32) {
+	pub const fn set_vector(&mut self, x: f32, y: f32) {
 		self.set_x(x);
 		self.set_y(y);
 	}
 	#[inline]
-	pub fn to_logical(&mut self, scale_factor: f32) -> Self {
+	pub const fn to_logical(&mut self, scale_factor: f32) -> Self {
 		Self::new(self.x() / scale_factor, self.y() / scale_factor)
 	}
 	#[inline]
-	pub fn to_local(self, pos: Self) -> Self {
+	pub const fn to_local(self, pos: Self) -> Self {
 		Self::new(self.x() - pos.x(), self.y() - pos.y())
 	}
 
 	//transforms
 	#[inline]
-	pub fn translate(&mut self, vector: Self) {
+	pub const fn translate(&mut self, vector: Self) {
 		self.set_x(self.x() + vector.x());
 		self.set_y(self.y() + vector.y());
 	}
 	#[inline]
-	pub fn with_translate(mut self, vector: Self) -> Self {
+	pub const fn with_translate(mut self, vector: Self) -> Self {
 		self.translate(vector);
 		self
 	}

@@ -29,7 +29,7 @@ use crate::{
 		event::{
 			VxEvent,
 			VxKeyEvent,
-			VxMouseEvent,
+			VxWidgetMouseEvent,
 			VxWindowEvent
 		}, geometry::{
 			VxSize,
@@ -102,14 +102,14 @@ impl ApplicationHandler<VxEvent> for VxAppHandler {
 
 			WindowEvent::MouseInput { state, button, .. } => {
 				if state.is_pressed() {
-					let vx_event = VxMouseEvent::new(
+					let vx_event = VxWidgetMouseEvent::new(
 						self.last_mouse_pos,
 						Some(button),
 						VxVec2::default(),
 					);
 					window.handle_event(&resource.gpu, &VxEvent::MousePressEvent { event: vx_event });
 				} else {
-					let vx_event = VxMouseEvent::new(
+					let vx_event = VxWidgetMouseEvent::new(
 						self.last_mouse_pos,
 						Some(button),
 						VxVec2::default(),
@@ -125,7 +125,7 @@ impl ApplicationHandler<VxEvent> for VxAppHandler {
 					self.last_mouse_pos = pos / factor;
 				}
 
-				let vx_event = VxMouseEvent::new(
+				let vx_event = VxWidgetMouseEvent::new(
 					self.last_mouse_pos,
 					None,
 					VxVec2::default(),
@@ -147,7 +147,7 @@ impl ApplicationHandler<VxEvent> for VxAppHandler {
 						}
 					}
 				};
-				let vx_event = VxMouseEvent::new(
+				let vx_event = VxWidgetMouseEvent::new(
 					self.last_mouse_pos,
 					None,
 					wheel_delta

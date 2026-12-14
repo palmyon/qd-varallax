@@ -1,5 +1,5 @@
 pub mod application;
-pub mod spatial_index;
+pub mod bvh_index;
 pub mod glyph;
 pub mod mtsdf;
 pub mod gpu;
@@ -11,3 +11,4 @@ pub mod systems;
 pub mod immediate;
 pub mod prelude;
 pub mod new_application;
+pub mod new_scene;

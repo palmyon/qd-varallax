@@ -135,12 +135,12 @@ impl VxWidget for VxSliderWidget {
 		));
 	}
 
-	fn mouse_press_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_press_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		let is_contains = self.move_slider(event);
 		self.set_pressed(is_contains);
 		VxEventResult::Accept
 	}
-	fn mouse_move_event(&mut self, event: &VxMouseEvent) -> VxEventResult {
+	fn mouse_move_event(&mut self, event: &VxWidgetMouseEvent) -> VxEventResult {
 		if self.is_pressed() {
 			let is_contains = self.move_slider(event);
 			if !is_contains {
@@ -149,7 +149,7 @@ impl VxWidget for VxSliderWidget {
 		}
 		VxEventResult::Accept
 	}
-	fn mouse_release_event(&mut self, _: &VxMouseEvent) -> VxEventResult {
+	fn mouse_release_event(&mut self, _: &VxWidgetMouseEvent) -> VxEventResult {
 		self.set_pressed(false);
 		VxEventResult::Accept
 	}
@@ -182,7 +182,7 @@ impl VxSliderWidget {
 }
 
 impl VxSliderWidget {
-	fn move_slider(&mut self, event: &VxMouseEvent) -> bool {
+	fn move_slider(&mut self, event: &VxWidgetMouseEvent) -> bool {
 		let slider_rect = self.slider_rect;
 		let pos = event.pos() - self.local_pos();
 		let text_width = self.text_bounding_rect.width();

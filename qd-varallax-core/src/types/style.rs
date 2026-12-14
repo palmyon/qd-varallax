@@ -1,3 +1,5 @@
+use winit::window::Theme as WinitTheme;
+
 use crate::types::{color::{VxColorChannel, VxColorChannelSwap}, prelude::*};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -38,6 +40,15 @@ pub enum VxThemeMode {
 	Light,
 	Dark,
 	Custom { std_color: VxColor }
+}
+
+impl From<WinitTheme> for VxThemeMode {
+	fn from(value: WinitTheme) -> Self {
+		match value {
+			WinitTheme::Light => Self::Light,
+			WinitTheme::Dark => Self::Dark,
+		}
+	}
 }
 
 pub struct VxColorPalette {
